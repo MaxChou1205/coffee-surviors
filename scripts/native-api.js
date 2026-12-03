@@ -303,7 +303,8 @@ export function nativeTransaction(doc, b, run=null) {
       for(const [mob,values] of Object.entries(counts)){
         if(!Xe[mob]||!Array.isArray(values)||values.length!==2)fail();
         const n=integer(values[0],0,100),ncard=integer(values[1],0,100),k=integer(kills[mob]??0,0,100000);
-        if(n>k*Math.max(1,Xe[mob].lootRolls??1)||ncard>k)fail();
+        // Each kill rolls every entry of the drop list; with a raised dropRate several can hit.
+        if(n>k*Math.max(1,Xe[mob].lootRolls??1)*Math.max(1,(qi[mob]??[]).length)||ncard>k)fail();
         const boss=!!Xe[mob].boss;
         if(boss){if(n>(cap.boss[Xe[mob].group??mob]??0))fail();}
         else normal+=n;

@@ -3,3 +3,5 @@ var/
 __pycache__/
 .godot/
 native-engine.mjs
+saves/
+client/build/native-engine.mjs

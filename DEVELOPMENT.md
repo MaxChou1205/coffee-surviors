@@ -1,117 +1,180 @@
-# 咖啡 RO 本機版開發手冊
-**來源與範圍：**官方 0.9.1 build `9742f92f6` 的已保存瀏覽器程式與資產，位置為 `reference/`、`client/`。本機後端是重新實作，不能把規則擷取視為原伺服器的完整等價證明。私人存檔、密碼、token 不納入 Git。
-**啟動：**執行 `./Start-Coffee.ps1`，本機網址 `http://127.0.0.1:8787/`。`compose.yaml` 的 `coffee-data` 是資料庫權威來源；不得刪除此 volume。既有 `var/pg` 保留。
-**已驗收基線：**隔離帳號註冊、創角、經廣場隊長進副本、結算、登出重登讀檔；`scripts/test-backend.py` 8 個 HTTP／PostgreSQL 案例已通過。使用者的 8 隻角色、14 個 document 已匯入並和原始快照比對。以上為二轉修改前結果。
-**未完成與範圍調整：**魔物終結塔曾在戰鬥中因模擬環境繪圖介面中斷；修正未完成驗收。使用者於 2026-12-02 明確要求跳過塔、先接二轉。正式站額外信件／塔歷史／預設配置未擷取；社交、多人工能與隱藏掉率尚無完整等價證據。
-## 二轉影響及驗收矩陣
-**普通關卡未提交戰利品修復矩陣（2026-12-03）：**Ac／qw→hB 建立待領→fB／gB→Ys 保存戰績→Kw 加密保存完整 loot 意圖及已確認 rev→POST op/loot→PostgreSQL run 收據與 account.doc 原子入庫→Qo／nh→u4 結算／實際角色背包；關頁後 QC 還原→ml 讀取權威保存後立即 Hb/uB 沿用原意圖→補領通知→背包→隊長下一場。既有地方只在上一場 story 保存錯誤時呼叫 localDeferSoloLoot；正常 hB 的 late 只有 rk 子集，localSettlementPending 卻只看 localLootBody，導致未入庫也放行下一場，後續 hB 可能覆蓋舊待領。另 Hb 在本地 6 小時後直接 nh 丟棄待領；原 Fx 對大型加密 bytes 全部展開成函式參數，造成 RangeError 且被 Kw 的 catch 吞掉，關頁無法依賴該保存。
-**本次精確修復與不變條件：**scripts/story-save.js 的 localDeferSoloLoot 複製不可變完整 localSoloLootBody，localSettlementPending 同時識別既有 late.rk；scripts/prepare-client.py 在所有單人 gB 首次送出前保存完整意圖，Ys 確認後再 Kw checkpoint rev，避免關頁拿舊 rev 當新寫入；Hb 不再因本地時間刪除未確認獎勵；ml 讀檔成功就啟動補領，完整待領重播已入庫收據時也顯示原有補領通知，確認不等於再發物品。Fx 改 32768-byte 分段，保留原 AES-GCM／base64 格式，既有 vault 不需遷移。權威仍為 account.doc 與 runs.result；同 key／不同意圖仍由伺服器拒絕，沒有改掉率、數量上限、驗證或額外補發。只阻擋相依的下一場，不用清快取或重建玩家解卡。最小測試 scripts/test-loot-recovery-ui.cjs（COFFEE_LOOT_END=win/death/abandon、COFFEE_LOOT_AGE_HOURS=7、COFFEE_LOOT_LARGE_SAVE=1）、scripts/test-vault-encoding.mjs、既有 test-lifecycle-ui.cjs 及 test-loot.py。發布 prepare-client 並更新完整來源／client／native engine，重建 web 並重開頁；回復成套 Git 版本，保留 vault、資料庫與收據。先前已被覆蓋或刪除、沒有任何待領依據的歷史獎勵不能憑空重建。
-**玩家生命週期／一轉到二轉驗收矩陣（2026-12-03，master）：**正式登入→建角→原版 Du／保存→廣場隊長→關卡難度→戰鬥→gB/op loot→PostgreSQL 單次收據→qw／Ys 保存→重新載入／登出重登。異常包含 context.setOffline 真正中斷瀏覽器網路、掉落已提交但回覆 abort、保存前離線、保存已提交但回覆 abort 後立即關頁再開；每段以正式送出者與伺服器帳戶／收據比對，不用重建玩家資料掩蓋問題。一轉到二轉補原版 Ew／qw／io→storyValidate／secondJobsValidate→帳戶、run、writes 原子保存→登出重登→二轉入場；14 種二轉各男女共 28 條 HTTP／PostgreSQL 路徑，代表性法師→巫師走原版城堡結尾、選職／選獎、保存、頁面重載與下一關 HUD。門檻 Job 50 使用隔離 fixture，戰鬥為受控原版擊殺／掉落，劇情加速到原 ending；不是完整自然練等或整段敘事通關。必要命令 scripts/test-lifecycle-ui.cjs、scripts/test-promotion.py（COFFEE_TEST_GENDER=m/f）、scripts/test-story-ui.cjs prt_castle play（COFFEE_PROMOTION_JOB=wizard），均要求 COFFEE_ISOLATED_TEST=1 與隔離網址。
-**本機偵測懲罰修復鏈：**原版檢測→Ea 記錄 Ch／Gr→s6 恢復舊標記→Is.springTrap 生成首領環與 trapAt 強制死亡；自動化測試開始 3 秒內已觀察大量首領及 HP 歸零。舊測試只檢查計時器、保存與掉落，沒有檢查陷阱狀態，會把此畫面算成基本入場成功。使用者明確要求移除後，由 scripts/prepare-client.py 精確 patch Ea、s6、springTrap 的 loopback 入口（127.0.0.1／localhost／[::1]），新增 localLoopbackNoTrap；非 loopback 行為不變。不改 spawnEnemy／正常 waves／bosses、掉率或後端交易驗證。來源生成 client 主程式與 native-engine；scripts/test-local-trap.mjs 覆蓋三個本機 hostname、標記與直接方法呼叫，非本機 gate 仍保持；test-lifecycle-ui 另以真正瀏覽器驗當次與持久標記、trapAt=-1、懲罰怪數 0，並檢視正常原野畫面。以後改偵測或遊戲初始化、測試工具時觸發；尚未接 CI。無 schema 遷移；發布需 prepare-client 並同步 client／native engine、重建 web、重新開頁。回復從 Git 成套回復來源與產生物，會恢復該懲罰行為；不刪私人存檔、Gr 以外的儲存、資料庫或收據。
-**全專案 authority 審查矩陣（本次範圍）：**所有 `403 authority` 皆位於 `standalone.py:validate_projection`，唯一呼叫為 PUT save；交易 op／loot 使用同一 account.doc 的 PostgreSQL 鎖與收據，不經這個投影檢查。逐項追查原版受保護欄位的寫入者：商店 `xB/SB/MB`、精煉 `EB`、寶石 `CB/TB/AB/LB`、節慶 `wB/kB`、專精重置均有已登入權威 op；卸穿／卡片裝卸／已讀及保護保留本地投影與總卡數守恆。新手裝走原版 Du 限額；劇情獎勵走下列 offers／claim。另補五條缺口：`LG→K5/Ku→B4→Ys.drop` 僅刪本帳號明示 UID並退回 socket 卡；`XI→Ys` 僅允許移除被刪角色綁定裝備，其他角色／共用裝備不能藉刪角消失；`YI→D4→Ys.wipe:true` 僅接受空角色、空庫存／卡片／寵物及零資源，保存前私有快照；`m9→petAccessory→N_/Wn` 由原版資格與價錢原子扣款、回覆投影；舊檔 `js→GI/UI/II/aC` 整理改為登入／首次有效讀取時以同一原生規則在伺服器處理，`projection-normalize-1` 標記防止重複，變更前保留 migrations.before_doc。來源及產生物為 standalone.py、native-api.js、prepare-client.py 和 client 主程式；沒有放寬品質、價格或任意新增物品。
-**authority 必要案例：**`node scripts/test-authority-rules.mjs` 先由真實原版 K5／XI／YI／N_ 建構投影；`COFFEE_ISOLATED_TEST=1 python scripts/test-authority.py` 驗丟棄、刪角、清除、保存／重登、卡片退回與銷毀、權威購買、去重、舊格式私有備份及重入；`scripts/test-authority-ui.cjs` 驗實際按鈕。共用改動相鄰案例是 test-story.py、test-starter-entry.py、test-loot.py、test-save-retry-ui.cjs。登入整理為每帳號惰性處理，沒有全表重寫；未改 schema、.env 或刪 volume。發布須同步完整來源／產生規則與 client，重建 web、重開舊分頁；回復 Git 程式版本須保留已確認的帳戶、migrations、services、writes，不能拿舊快照覆蓋新進度。塔先前明確延後、多人／社交／信件尚未實作的權益不因本次審查被標為通過；沒有改成離線免驗證。
-**劇情結算補漏矩陣（已驗本次範圍）：**正式劇情／跳過劇情 → X4／tB POST run → 伺服器原版 q3 產生並保存綁定 run／character 的 reward offers（services 僅保存報價，account.doc 仍唯一物品權威）→ 原 q3／選獎／Ew／qw／io → Ys 的 run claim＋完整 doc → 伺服器 storyValidate、既有 validate_projection／secondJobsValidate → 同一 PostgreSQL 交易提交 account、run result、wid receipt → reply.storyItems 投影及清除 claim → Zw／下一關 → 重登恢復。基線兩個實際原版瀏覽器建構器皆保存 403 authority、pending=true；前次城堡測試沒有帶真正劇情獎勵，也沒測海盜船與等待上一場的入口。正常需覆蓋海盜船九職×男女、城堡十四轉職×男女、兩個代表實際介面、skip 前置及 loss、舊未確認 claim 的私有規則相容；失敗含偽造物品／屬性／數量、錯人 run、未驗身分、已領取再換 UID、直接呼叫內部規則、版本不符、回覆遺失及並發。報價不能直接消耗；新物品只接受伺服器報價，舊客戶端僅保留選定 ID／UID並由伺服器覆寫權益欄位，不開放任意增加道具。原版 story 的一般怪物不掉裝備／卡片／蛋，僅提交原劇情選獎；不擴大一般掉落白名單。保存中其他本地修改以局部 item 投影保留。需更新 Python、native engine、產生器及 client；舊 story run protocol 回 426，混用 native 則拒絕，不刪帳號／run／volume 解卡。既有 client 模擬沒有完整伺服器劇情重播，本次只聲明身分、單次獎勵、原版選項、有限時間／擊殺計數及原子保存的驗收，不宣稱全遊戲反作弊完成。
-**啟動自動修復矩陣（已驗本次範圍）：**`Start-Coffee.cmd→Start-Coffee.ps1`／Mac `.command` → prepare-client → 保留既有 .env（缺少才建立）→ `repair-db.py --startup` → 驗證 compose 目標 → 建置當前 web → 只啟動並等候 db → 驗證專案標籤／既有 named volume／真正 TCP 密碼錯誤 → 正常則不改憑證，密碼不符才先私有備份、同步與覆驗／失敗回復 → 重建 web 程序 → HTTP＋PostgreSQL 健康 → 顯示遊戲網址。不改玩家存檔，不把其他錯誤當作密碼問題，也不刪 volume 或每次輪換密碼。基線以真正 Windows 啟動檔及隨機隔離 compose 專案重現：腳本 exit 0 顯示網址，但認證仍 password mismatch。必要集合 `scripts/test-db-recovery.py` 的真實 Windows 啟動入口（既有資料不符、重入、正式帳號登入／保存／重連）、全新啟動、現有正常憑證、備份失敗、修後驗證失敗回復、web 起不來不得報完成，以及非密碼錯誤不自動改密碼；沿用既有備份／目標限制。Mac 依使用者既有指示只維護入口並檢查 Bash 語法，無實機驗收；不以健康檢查代替玩家流程。
-**保存版本順序補漏矩陣（已驗本次範圍）：**轉蛋 NPC 查看 → `oT` POST op/gacha（無 ball）→ 原生查詢 → HTTP 回覆；查看不得寫 account.doc、增加 rev 或產生交易收據。實際抽取 `wB→an`（ball 含 0）仍走原本驗證、扣款、原子更新與收據。另追前景／重連 `ml→GET save→Qo`、賣裝等 `xB→an→POST op→Qo` 與 loot／轉職重置同一投影入口；較晚回覆不得降低已確認 rev、還原已出售物品或回退貨幣，後續保存與重登仍一致，真正外部寫入仍保留 409。基線 `5872b2a` 的隔離正式瀏覽器 `scripts/test-save-retry-ui.cjs gacha` 已重現三次查詢 rev 0→3；`ordering` 已重現 GET 舊回覆把已保存 rev 1 降回 0。前次只測保存收據重試及較舊 PUT 回覆，未測讀檔與其他交易經共用 `Qo` 套用，也沒把轉蛋查詢列為只讀入口。修正範圍為 `standalone.py:dispatch` 的明確只讀分支、`scripts/prepare-client.py` 產生的 `Qo` 版本檢查、去識別衝突觀測及同腳本新增真實 HTTP／PostgreSQL 順序案例；發布／回復需同步 Python 與產生器／client，無 schema 遷移，不刪帳號。必要測試為 gacha、ordering（含兩筆賣裝倒序與單次收益／收據重送）、原 retry（真衝突及重登）、代表性建角進關卡畫面；塔與多人不在本次完成聲明內。
-**單機保存誤報的影響與驗收矩陣（已驗本次範圍）：**原版自動保存／手動保存／離頁保存 → `Ys` 建構完整 doc 或 patch、rev、wid、run／rk／drop → `et` → `standalone.py:dispatch` 既有 writes 收據及版本鎖 → `Ua/Qo` 投影 → 重登讀回。基線以隔離帳號正式登入，實際 `Ys` 送出保存後由測試網路層丟棄已提交回覆，再修改本地狀態並保存，重現新 wid、舊 rev 與 409；前端因此誤稱另一裝置，伺服器並未偵測裝置。修復僅保留未確認保存的原始送出閉包，在下一次重試重用完整意圖；未知結果不換 ID、不提前套用投影，確認後才送等待期間的新修改。權威仍為 PostgreSQL，真正過期版本及不同意圖重用 ID 仍拒絕，不處理 mine 為可任意繞過版本檢查的授權。最小案例為 `scripts/test-save-retry-ui.cjs`：送出前斷線、提交後回覆遺失、5xx、延遲回覆、重試中修改、確認後下一筆、跨 session 清除、真實另一 session 寫入衝突、重登恢復；由實際瀏覽器建構 doc／patch 並用隔離 PostgreSQL 驗收，不以手寫 body 取代保存送出端。產生鏈為 `scripts/prepare-client.py` → 已追蹤 client 主程式及忽略的 native engine；無 schema 或後端驗證放寬。正常遊戲入口另用既有 `scripts/test-character-entry-ui.cjs` 驗代表性畫面。本次結果與版本證據見修改紀錄；不宣稱已確認使用者過去每次提示都由相同原因觸發。
-**新建角色／新手裝修復矩陣：**正式建角表單 → 名稱登記 → `js:aC` 依原版 `Du` 建構新手武器／盾／衣及 owner → PUT save 的 `validate_projection` → 原生 `secondJobsValidate` → 同一 PostgreSQL 交易保存與收據 → 隊長／關卡／難度 → POST run → 實際 HUD。根因為通用新手裝未設 `jobs`，Python 卻把缺少限制當作無職業可用，保存 403 後角色不在權威資料庫，入場遭拒再被前端誤報離線。修復允許通用裝進入驗證，但實際新發放必須符合原版 `Du` 各職業清單與數量、正確新角色 owner、初始 cards／品質／強化／tier／ilvl 及合法欄位；已有綁定 owner 不得用客戶端修改，不能用放寬所有物品或繞過保存解決。正常集合覆蓋九職×男女、一般保存／既有新手裝卸穿、首次關卡與重送；拒絕集合含超量、不在該職業新手清單的通用盾、偽造 owner／品質／強化／tier／額外寶石、未驗身分／他角入場及並發一次提交。保留現有存檔與原生規則單一來源，不新增 schema 或重建帳號。
-**裝備回覆契約修復矩陣：**所有職業／性別的裝備按鈕及雙擊 → 原版角色面板 `K` → `Lh().uids.includes` → `G5` → `io`／PUT save → `validate_projection` 與 `secondJobsValidate` → PostgreSQL／回覆 → 重登讀回；卡片及交易篩選另讀 `cards`、`ores`、`bound`、`kafra`。本機尚無交易權益，回覆須為完整空投影 `uids:[]/bound:[]/cards:{}/ores:{}/kafra:0`，不得以可交易清單補滿背包或放寬伺服器驗證。入口包括 register/login、GET save、PUT save 成功／重送、op 成功／重送及完整存檔回覆；舊收據僅在回覆時補投影，不修改交易結果或再扣款。修前已在使用者授權的測試帳號真實按鈕重現 TypeError，且 `test-trade-projection.py` 正式回覆契約 FAIL。必要驗收含全部 23 職×男女×306 定義的函式規則、每個裝備部位、綁定／他角占用拒絕、隔離 HTTP 保存與重登、實際瀏覽器裝備及卸下重穿；這些是不同層級，不能以函式通過宣稱介面通過。
-| 玩家入口 | 讀寫鏈與權威 | 不變條件／案例 | 最小驗證 |
-|---|---|---|---|
-| 登入、重連、讀檔 | `standalone.py` 登入／authenticate → 原生規則 → PostgreSQL account.doc → 原版 client | 既有 promotion 僅轉一次；Base、裝備、一轉天賦、進度不變；保存遷移前資料；舊版本寫入不得還原職業 | 隔離 PostgreSQL 匯入、重入、重登、舊投影拒絕 |
-| 城堡轉職結算 | 原版劇情 → `io` → `/save` → 已驗身分的城堡 run → 二轉規則 | 不允許建立二轉新角色、跨職業轉職、偽造轉職；保留原版城堡入口 | 正常結算契約、偽造／越權拒絕 |
-| 角色天賦、專精 | 原版 `qG`／`RA`／`Hg` → `/save` → 原版天賦驗證器 → account.doc | 分支、先決條件、技能點與職業合法；一轉天賦保留 | 14 職規則檢查、專精與技能存檔、非法點數拒絕 |
-| 副本與結算 | 原版 `hg` → `Is` 戰鬥 → `/save`／`op loot` → account.doc | 二轉技能進入實際 loadout；正常副本可開始、施放、結算、重登 | 代表職業瀏覽器畫面與戰鬥；其餘職業規則／素材檢查 |
-**產生鏈：**`scripts/prepare-client.py` 從 `reference/main.js` 產生 `client/build/main-BhDiOjbR.js` 和 `native-engine.mjs`；`scripts/native-api.js` 是後端原生規則橋接。不得只修改產生物。Docker 需重建並 force-recreate web，核對實際載入內容。
-**二轉實作：**`scripts/second-jobs.js:localActivateSecond` 將已通關城堡且原本具 promotion 的一轉角色轉為原版 rank 2 職業；既有角色於 `standalone.py:upgrade_second_jobs` 登入／有效 session 讀取時原子轉換。Base 等級、裝備、一轉天賦與進度不變；二轉 Job Lv.1、EXP 0，獨立使用原版 50 級職業點數規則。`localSecondJob` 保留一轉職業等級；`localro.migrations.before_doc` 保存完整轉換前快照，僅位於私人資料庫。
-**新角色轉職：**沿用原版普隆德拉城劇情與選職。`Ew` 先保存 promotion，`qw` 依一轉規則完成城堡結算，`io` 才啟用二轉，避免城堡尾端經驗誤計入二轉或顯示負天賦點。`secondJobsValidate` 拒絕沒有本人城堡 run 的職業轉換；`Km` 的城堡門檻使用已轉二轉狀態，避免二轉 Lv.1 被誤鎖。城堡劇情的重訪判定及成就也識別實際二轉職業。
-**技能與交易：**原版 `qG`／`RA` 顯示二轉三分支、`Hg` 加點，`hg` 將學會的二轉技能放入副本升級池；需在副本升級卡選取後才加入施放欄。`native-api.js:secondJobsValidate` 檢查職業、點數、專精與前置；原始存檔已存在且未更動的一轉舊前置配置保留。`secondSpecReset` 在單一 PostgreSQL 交易扣除原版 200 卡普拉點數並清空二轉專精／點數，操作 ID 重送不重扣。一轉天賦保留；普通天賦重置沿用原版免費規則。
-**實際驗證（2026-12-02）：**`scripts/test-second-jobs.py` 6 個真實 HTTP／隔離 PostgreSQL 案例；`scripts/test-backend.py` 8 個相鄰回歸；`scripts/test-second-job-rules.mjs` 檢查 14 職原生城堡結算、42 個專精 loadout、1,050 個圖示及 84 個技能建構。瀏覽器隔離巫師：登入→火專精→隕石天賦→經隊長進原野→原版重抽後選隕石升級卡→傷害表顯示隕石 4.3k→退出結算→登出→重登讀回天賦與 EXP→付費重置專精扣款 200，原一轉 50 點不變。使用者帳號只驗證遷移與角色列表，未替使用者選專精或消耗物品。
-**最小命令：**先 `docker compose cp scripts/test-backend.py web:/app/scripts/test-backend.py`，對 `test-second-jobs.py`、`test-second-job-rules.mjs` 同樣複製，再分別執行 `docker compose exec -T web python scripts/test-second-jobs.py`、`docker compose exec -T web python scripts/test-backend.py`、`docker compose exec -T web node scripts/test-second-job-rules.mjs`。測試帳號皆隔離；`test-backend.py` 使用現有隔離 `coffeeqa1202` 基線，不得換成使用者帳號。版本與產生物 hash 記於私人 `var/second-jobs-verification.json`。
-**驗證邊界：**實際瀏覽器戰鬥驗收為巫師；其他二轉職業已做規則、素材及技能建構檢查，尚未逐職業長局施放驗收。城堡已驗原生結算與 HTTP 契約，未重跑整段城堡瀏覽器劇情。塔、多人社交及隱藏掉率等基線限制仍存在。
-**漏測與修復：**初版隔離 fixture 沒有原存檔的不合法一轉舊前置，導致整份保存遭拒；已在 `test_01` 的十字軍 fixture 加入原始形態，`test_02` 必須同時保存其他角色後通過。轉職只測手寫結算無法捕捉 `Ew→qw→io` 的 Job 重置時序，已增加 14 職實際原生函式鏈案例。錯誤型別的 run ID 曾觸發資料庫 500，已於查詢前驗證型別／長度，`test_06` 覆蓋拒絕案例。
-**回復與觀測：**保留每次遷移前的私有資料庫快照及 Git 修改前版本。回復需停止寫入、檢查遷移後新增進度，再在隔離資料庫演練；不得整批覆蓋玩家新進度。記錄版本、案例、錯誤碼，不記完整存檔與憑證。
-## 角色搬家工具：資料鏈與驗收
-**讀寫鏈：**`tools/character-transfer/export-official.js` 僅在 HTTPS 官方網域執行，使用目前登入 session 讀取 `/api/save`，只打包 name、doc、來源時間及 SHA-256，下載後不把登入憑證交給本機。`transfer_archive.py:parse_archive` 共用解析／格式、大小、層數、有限數值、重複 ID、現有物品／職業與校驗檢查；預覽不寫資料庫。校驗只用於發現檔案損毀，不是官方簽章驗證。
-**匯入權威：**`Move-Coffee.cmd` 啟動短期 `scripts/transfer-ui.py:TransferServer`，僅綁 127.0.0.1 動態 port；POST 同時驗 Host、Origin 與每次啟動的隨機 token。token 只透過頁面 fragment 傳遞，不放 URL query、普通日誌或 localStorage。頁面重整需重新啟動。匯入前將清除頂層登入資訊的 archive 寫到 `var/transfers/`，fsync 後以 hard link 原子發佈、不覆寫既有備份。
-**交易與重送：**本機 helper 以固定命令、stdin JSON 呼叫 Docker 中 `scripts/import-save.py:import_account`；帳號 INSERT 和 `localro.services` 的 `transfer:<wid>` 收據同一 PostgreSQL 交易提交。帳號名唯一索引保護並發；同 ID、存檔 digest 與相同密碼可查回收據；不同意圖或既有帳號均拒絕。密碼只經 stdin，資料庫儲存 scrypt hash，不寫備份或命令列。沿用舊 password_hash envelope 的管理腳本相容入口。
-**客戶端與回復：**`app.js` 用 textContent 呈現角色，避免檔案內文字成為 HTML；預覽 generation 防止舊回覆覆蓋新檔。匯入 pending 鎖定這份操作，未知結果保留 wid 重試；成功清除密碼。只建立新帳號，不提供合併／覆蓋；回復不需修改既有玩家，可保留新帳號及原檔供核對。登入後二轉遷移沿用既有交易與 before_doc 快照。
-| 案例 | 最小入口／資料庫 | 結果 |
-|---|---|---|
-| 預覽、校驗、格式／重複 ID／不支援職業／非有限值拒絕 | `test-transfer.py:test_01` | PASS |
-| 匯入、正式登入、GET save 比對、備份移除 token／recovery | `test_02`，隔離 PostgreSQL 真交易 | PASS |
-| 同 ID 重送、不同密碼與同名帳號拒絕 | `test_03` | PASS |
-| 並發同 ID 僅提交一次；不同 ID 不覆蓋 | `test_04`／`test_05` | PASS |
-| Host／Origin／token、密碼與 CSP 邊界 | `test_06` | PASS |
-| 官網書籤成功與錯誤網域／無登入／guest／401／403／壞回覆 | `test-transfer-exporter.mjs`，成功＋6 拒絕案例 | PASS |
-| 實際官網測試帳號讀檔→本機隔離帳號→登入 | 最新 build 7e733d390；1 角色、75 物品、6 documents；登入前原檔與遷移快照一致 | PASS |
-| 搬家頁預覽→確認表單→成功→遊戲登入角色列表 | 瀏覽器合成 QA File 觸發標準 input change，真 HTTP／PostgreSQL | PASS |
-**命令與限制：**`py -3 -X utf8 scripts/test-transfer.py` 6 案例於 10.178 秒完成；`node scripts/test-transfer-exporter.mjs` 成功＋6 拒絕案例。實際官網匯出已讀到有效存檔及下載 Blob，校驗通過；原生選檔對話框的自動上傳受瀏覽器工具 workspace 路徑權限限制，改以合成 QA File 驗證網頁選檔後流程，沒有宣稱已自動操作原生對話框或書籤列拖放。資料庫缺環境或 timeout 不算 PASS。測試不寫入使用者主帳號。
-**部署與觀測：**先重建 Docker image，讓新版 `scripts/import-save.py` 和 `transfer_archive.py` 同步；再用 `Move-Coffee.cmd` 開本機工具。主遊戲不增加任何管理接口。保留前版 Git；匯入失敗以有限錯誤訊息顯示，不輸出 payload、密碼、session。原有角色檔／volume 不刪除。此門檻仍由執行代理落實，尚無 CI。
-## 登入失敗的只讀排查
-**大型原生回覆修復驗收矩陣：**`scripts/native-ledger.mjs` 是 `standalone.py:native` 的共用子程序輸出端。登入／session → `upgrade_second_jobs` → 原生轉換 → PostgreSQL 原子保存及登入回覆；一般操作 → `dispatch` → 原生交易 → 同一 PostgreSQL 交易／回覆。維持 JSON 契約、驗證限制、20 秒期限與交易邊界，只等待 stdout 寫完才結束。最小集合為 Linux 真管線的大型 ASCII／中文、有轉換／無轉換、重入與拒絕契約，加隔離資料庫的匯入 → 登入 → 讀檔 → 操作保存及重送 → 登出／重登恢復；另跑既有 14 職原生規則。小型 13 角色 fixture 未超過管線容量，因此舊測試漏掉；新測試使用約 900 KB 合成內容。獨立的 `native-tower.mjs` 不經此 ledger 程式，沿用使用者先前暫停塔的範圍，不擴大修改或宣稱塔已驗收。
-**入口與邊界：**`scripts/diagnose-login.py` 以帳號為參數，使用 `SET TRANSACTION READ ONLY` 查該帳號，檢查雜湊格式、角色解析、現行遷移門檻、記憶體內原生轉換與回覆序列化。只輸出是否存在、數量、階段與例外型別，不輸出密碼、雜湊、token 或角色資料；不建立 session、不寫入轉換結果。由專案根目錄的 PowerShell 執行 `Get-Content -Raw .\scripts\diagnose-login.py | docker compose exec -T web python - <帳號>`，不需重建 image。
-**驗證與限制：**基於 HEAD `ec324af`，全新隨機命名 PostgreSQL／後端容器中的合成正常帳號與刻意損壞的職業等級 fixture 均執行診斷成功；正常門檻 PASS、損壞門檻正確指出 TypeError，且 sessions／migrations／帳號 revision 未增加。前兩次合成 fixture 缺少必要角色名稱／卡片欄位，在匯入驗證即失敗，不記為診斷 PASS。另以合成 13 角色驗證匯入、HTTP 登入與 GET save 皆 200，未重現使用者環境。初期合法登入請求回覆 bad，當時尚未定位；後續使用者的診斷指出 native_migration_in_memory JSONDecodeError，已重現為下列大型管線輸出截斷問題。資料庫 volume 會保留匯入帳號；刪除專案或重建容器不能作為刪帳號或重匯的流程，不得刪 volume 掩蓋問題。
+# 咖啡 RO 單機版開發手冊
+
+**來源與範圍：** 以官方 0.9.1 build `9742f92f6` 保存的瀏覽器程式與素材為基礎，位置在 `reference/`、`client/`。遊戲規則全部來自原版程式；本機只重新實作原本由伺服器負責的部分，所以不能保證和官方伺服器完全等價。私人存檔不納入 Git。
+
+## 啟動與常用指令
+
+只需要 Python 3，不需要 Docker、PostgreSQL 或 Node.js（Node 只有跑規則測試時才需要）。
+
+**最簡單：** 雙擊專案資料夾裡的 `Play-Coffee.cmd`。它會先產生前端檔案、再啟動伺服器，並自動開啟 http://127.0.0.1:8787/。要關閉時，在那個黑色視窗按 `Ctrl+C`，或直接關掉視窗。
+
+**手動執行**（在專案資料夾內開 PowerShell）：
+
+| 用途 | 指令 |
+|---|---|
+| 產生前端檔案（修改 `prepare-client.py`、`scripts/*.js` 或 `reference/` 之後必跑） | `python -X utf8 scripts/prepare-client.py` |
+| 啟動遊戲伺服器（預設 8787 埠） | `python play.py` |
+| 改用其他埠，例如 8788 | `python play.py 8788` |
+| 停止伺服器 | 在執行 `play.py` 的視窗按 `Ctrl+C` |
+| 檢查 8787 埠是否被占用 | `Get-NetTCPConnection -LocalPort 8787 -State Listen` |
+| 備份存檔 | `Copy-Item saves\state.json saves\state.manual-backup.json` |
+| 用上次啟動時的備份還原（先停止伺服器） | `Copy-Item saves\state.bak.json saves\state.json` |
+
+- **改了什麼要做什麼：**
+  - 改 `game-config.js` 或 `client/local-server.js`：重新整理頁面即可。
+  - 改 `prepare-client.py` 或 `scripts/` 底下被組進主程式的檔案：重跑 prepare-client，再重新整理。
+  - 改 `play.py`：重啟伺服器。
+- **埠被占用：** 啟動時出現 `OSError: [WinError 10048]`，代表 8787 埠已有程式在用，可以改用其他埠，或先關掉另一個 `play.py`。
+- **Windows 的 Python 指令：** 若 `python` 指令不存在，改用 `py -3`。
+
+## 調整遊戲參數
+
+1. 用文字編輯器打開專案根目錄的 `game-config.js`。
+2. 修改數值後存檔。倍率類的值 `1` 代表原版數值，例如 `expRate: 3` 就是 3 倍經驗。不需要的項目可以刪掉，刪掉等同原版數值。
+
+   | key | 說明 | 原版 |
+   |---|---|---|
+   | `expRate` | 經驗值倍率：關卡內等級、角色 Base／Job 經驗 | 1 |
+   | `dropRate` | 一般怪裝備掉落機率倍率；機率超過 100% 視為必掉 | 1 |
+   | `dropCap` | 每場一般怪裝備掉落件數上限的倍率（原版為 4 件 × 難度倍率） | 1 |
+   | `refineRate` | 精煉成功率倍率；原版 +1~+4 為 100%、+5 90%、+6 80%、+7 60%、+8 40%、+9 30%、+10 20%，最高 100% | 1 |
+   | `qualityWeights` | 掉落品質權重，依序為普通、優良、稀有、史詩、傳說、遺物；數字越大越常出現 | `[55, 25, 13, 6.6, 1.5, 0]` |
+   | `stats` | 角色能力值倍率，格式為 `{ key: 倍率 }`，可用的 key 見下方 | `{}` |
+
+   `stats` 可用的 key：
+
+   - 素質：`str` `agi` `vit` `int` `dex` `luk` `atk` `matk`（會連帶影響攻擊力、HP、迴避等衍生數值）
+   - 攻擊：`damageMult` 傷害、`critChance` 爆擊率、`critMult` 爆擊傷害、`doubleChance` 二連擊、`pierceChance` 穿透、`extraProjectiles` 額外投射物（取整數）、`areaMult` 範圍、`haste` 冷卻縮減、`castHaste` 詠唱速度
+   - 生存：`maxHp`、`armor` 防禦、`damageReduction` 減傷（原版上限 60%）、`flee` 迴避（原版上限 50%）、`regen` 回血、`lifesteal` 吸血、`revives` 復活次數（取整數）
+   - 其他：`speedMult` 移動速度、`expMult` 關卡內經驗、`zenyMult` 金錢、`discovery` 掉寶發現、`potionMult` 藥水效果
+
+   範例：傷害 1.5 倍、HP 2 倍、移動速度 1.2 倍：
+
+   ```js
+   stats: { damageMult: 1.5, maxHp: 2, speedMult: 1.2 },
+   ```
+
+   原版能力值為 0 的項目（例如沒有吸血裝備時的 `lifesteal`）乘以倍率仍然是 0。
+3. 在遊戲頁面按 `F5` 重新整理即可生效，不用重開伺服器，也不用跑 prepare-client。
+4. 寫錯語法（例如少了逗號）會讓遊戲無法連線。這時按 `F12` 打開主控台看錯誤訊息，修正後再重新整理。
+
+**新增一個參數**（例如卡片掉落率 `cardRate`）：
+
+1. 在 `reference/main.js` 找出相關計算中只出現一次的字串（可以用 `Select-String -Path reference\main.js -Pattern '要找的字' -SimpleMatch` 搜尋）。
+2. 在 `scripts/prepare-client.py` 的「Gameplay tuning」區塊加一行，例如：
+
+   ```python
+   patch_once('原字串', '新字串，內含 (globalThis.COFFEE_CONFIG?.cardRate??1)')
+   ```
+
+   一定要寫 `??1` 預設值，因為 Worker 裡的規則引擎也會執行同一段程式。
+3. 在 `game-config.js` 加上 `cardRate: 1,` 和中文說明。
+4. 執行 `python -X utf8 scripts/prepare-client.py`。字串找不到或不只一處時，腳本會直接報錯中止。完成後重新整理頁面。
+
+## 架構
+
+```
+瀏覽器（同一個分頁）
+ ├─ client/build/main-BhDiOjbR.js     原版遊戲（由 prepare-client 產生並打補丁）
+ │    └─ 開頭插入 scripts/local-client.js：localFetch() 與 LocalSocket
+ ├─ client/local-server.js             Web Worker：本機伺服器邏輯
+ │    └─ import build/native-engine.mjs  原版規則引擎（同一份 main.js 去掉畫面啟動）
+ └─ game-config.js                     遊戲參數（globalThis.COFFEE_CONFIG）
+            │  GET/PUT /local/state
+            ▼
+play.py（Python 標準函式庫）           提供靜態檔案，並讀寫 saves/state.json
+```
+
+- **API：** 原版所有 `/api/*` 呼叫都經過 `et()`。`prepare-client.py` 把其中的 `fetch` 換成 `localFetch()`，改用 postMessage 送給 Worker，回覆再包成 `Response`，讓原版的錯誤處理（`Ot`）照常運作。大廳清單原本直接呼叫 `fetch(.../lobbies)`，也一併換掉。
+- **Worker 隔離的原因：** `nativeTransaction` 每次執行都會用 `Fu(doc)` 重設整個遊戲狀態，不能和畫面在同一個執行環境跑。Worker 內放的是 `scripts/native-host.mjs` 同款的最小 DOM 替身。
+- **Socket：** `LocalSocket` 取代全域的 `WebSocket`。大廳與社交只回覆 `welcome`、`friends`、`channels`；魔物終結塔（`endless=1`）會直接關閉連線。
+- **持久化：** Worker 一次只處理一個請求。狀態有變更時會整份 PUT 到 `play.py`，確認寫入成功才回覆遊戲；寫入失敗就還原記憶體裡的狀態並回 500。所以遊戲收到成功回覆時，資料已經在磁碟上。
+- **存檔寫入：** `play.py` 先寫暫存檔並 fsync，再用 `os.replace` 換成正式檔。每次啟動時，會把上次的存檔複製成 `saves/state.bak.json`。
+- **多分頁：** 存檔裡有 `serial` 欄位，`play.py` 只接受 `serial` 剛好是目前值加 1 的寫入。另一個分頁搶先寫入時，這次寫入會被拒（409）；Worker 收到後重新讀取存檔，並回 503 給遊戲，讓遊戲自己重試。
+- **安全：** 只綁定 127.0.0.1；GET 會檢查 Host，PUT 會檢查 Host 和 Origin，防止其他網站讀寫存檔。
+
+## 存檔格式 `saves/state.json`
+
+```
+{ serial, nextId,
+  accounts: { id: { id, name, rev, doc, recovery } },   doc = 原版 localStorage 形式的 key→JSON 字串
+  sessions: { token: accountId },
+  runs:     { runId: { id, account, key, character_id, stage, request, started(ms), result } },
+  writes:   { "accountId:wid": { digest, reply } },      重送回覆用，只保留最新 300 筆
+  services: { "accountId:key": value },                  劇情報價、已領取、預設配置、遷移標記
+  names:    { 小寫名稱: { account, character_id } } }
+```
+
+Run 只保留最新 200 筆，對應的 `story-offer:<runId>` 會一起清除。
+
+## 遊戲參數的實作位置
+
+頁面在主程式之前用 `<script>` 載入 `game-config.js`；Worker 在載入規則引擎之前用 `import('/game-config.js')` 載入（實際內容由 `play.py` 從專案根目錄提供）。
+
+`sy`（掉落機率）、`Nl`（每場掉落上限）、`Rm`（素質轉換成戰鬥數值）定義在 `soul_linker-B1Cg7XXW.js`，這個 chunk 受鎖檔雜湊保護，不能修改。因此 `main.js` 改用 `localSy`／`localNl`／`localRm` 名稱匯入這三個函式，再定義同名的包裝函式。
+
+| 參數 | 補丁位置（prepare-client.py） |
+|---|---|
+| `expRate` | `gainExp`（關卡內等級）、`Pw` 的 `baseMult`／`jobMult`（角色 Base／Job） |
+| `stats` | 包裝 `Rm`：素質 key 在 `Rm` 之前相乘，其他 key 在 `Rm` 之後、原版上限計算之前相乘。三處能力值計算（`F5` 角色面板、`startStats`、關卡內重算）都會經過；`Tv()` 參考數值仍直接呼叫 `localRm`，不受影響 |
+| `dropRate` | 包裝 `sy`；伺服器端只拿 `sy` 當物品權重比例，整體乘上倍率不影響結果 |
+| `dropCap` | 包裝 `Nl`；`local-server.js` 的 `runCap` 一起放寬 `mob` 上限 |
+| `refineRate` | `nc()` 查 `L5` 表後乘上倍率，上限 100 |
+| `qualityWeights` | 載入時直接改寫原版品質表 `Ue[i].weight`，`MU` 擲骰時讀取的就是這份表 |
+
+另外，`native-api.js` 的 loot 檢查允許「擊殺數 × 該怪掉落表項目數」件裝備，因為每次擊殺都會逐項擲骰，提高掉率時一次擊殺可能掉好幾件。
+
+## 產生鏈
+
+`scripts/prepare-client.py` 從 `reference/main.js` 用 `patch_once` 精確替換：找不到或不只出現一次就直接中止。接著附加 `second-jobs.js`、`story-save.js`，產生以下檔案：
+
+- `client/build/main-BhDiOjbR.js`：頁面用，額外插入 `local-client.js` 並替換 `fetch`。
+- `client/build/native-engine.mjs`：Worker 用的規則引擎，附加 `native-api.js` 和 `native-simulation-api.js`。
+- `native-engine.mjs`（專案根目錄）：同一份引擎，給 Node 跑規則測試用。
+- `client/index.html`、`client/sw.js`、`client/status.json`。
+
+不要直接修改產生出來的檔案。以下沿用的修補都在 `prepare-client.py` 裡：
+
+- **本機偵測懲罰：** 原版偵測到自動化工具會觸發 `Ea`／`s6`／`springTrap`，在本機網址（loopback）一律停用，由 `localLoopbackNoTrap` 判斷。
+- **大型存檔編碼：** `Fx` 改成每 32768 bytes 分段處理，避免大型加密存檔超過函式參數上限。
+- **戰利品結算：** 結算意圖在第一次送出前就完整保存（`localDeferSoloLoot`、`localSoloLootBody`）；關閉頁面後重開會補領；待領取的獎勵不會因為放太久而被丟棄。
+- **保存順序：** 保存重試與回覆順序防護（`localSaveRetry`、`Qo`）。
+- **劇情獎勵：** 由 `localStoryRewards` 處理，伺服器端由 `storyOffers`／`storyValidate` 決定實際給的物品。
+- **二轉：** `localActivateSecond` 讓已通關城堡且有 promotion 的一轉角色轉為原版的 rank 2 職業。登入時由 Worker 的 `upgradeSecondJobs` 執行 `secondJobsMigrate`。
+
+## 單機版刻意省略的部分
+
+- **登入：** 只認帳號名稱，不儲存也不檢查密碼。
+- **防作弊：** 原本伺服器的 `validate_projection`（背包和卡片守恆）、run 時鐘與擊殺數上限、`secondJobsValidate` 新手裝與轉職檢查，全部移除。仍然保留會改寫存檔內容的規則：`projectionNormalize`、`secondJobsMigrate`、`storyOffers`／`storyValidate`、所有 `op` 交易，以及 `loot`。
+- **未支援功能：** 魔物終結塔、信件、排行榜、多人／社交、交易所。這些功能的 API 只回傳空結果。
+- **舊資料：** 角色搬家工具、PostgreSQL 版的資料庫與 HTTP 測試已經刪除，需要時可從 Git 歷史找回。舊的 Docker volume `coffee-survivors_coffee-data` 和 `.env` 仍保留在本機，資料已遷移到 `saves/state.json`。
+
+## 測試
+
+規則測試用 Node 執行根目錄的 `native-engine.mjs`，所以要先跑 prepare-client：
+
+```
+node scripts/test-equipment-rules.mjs
+node scripts/test-second-job-rules.mjs
+node scripts/test-story-rules.mjs
+node scripts/test-local-trap.mjs
+node scripts/test-vault-encoding.mjs
+```
+
+- **`test-authority-rules.mjs`：** 需要私人 fixture `var/starter-projections.json`，這台電腦上沒有；它驗證的防作弊規則在單機版也已不再使用。
+- **素材：** `python -X utf8 scripts/test-asset-mirror.py`；`node scripts/test-assets-ui.cjs` 需要先啟動 `play.py`（預設連 8787，可用 `COFFEE_ASSET_URL` 改網址）。
+- **本機伺服器（`local-server.js`）沒有自動化測試。** 2026-12-03 用瀏覽器手動驗證過：註冊、建角、進廣場（大廳連線）、出發關卡、升級、離開並放棄、重新整理後維持登入，存檔確實寫入（rev、經驗、Job 等級）。尚未驗證：`op: loot` 結算、商店與精煉、劇情關、搬過來的舊帳號實際登入。
+
 ## 素材來源與缺漏檢查
-**資料鏈與不變條件：**固定 build `9742f92f6` 的 `reference/sw.js`／`reference/manifest.json`／`reference/assets-lock.json` → `scripts/mirror-official.py` 追 JSON 圖集、模型、水面及故事圖依賴；另外 `scripts/asset-dependencies.mjs` 載入原版 `client/build/soul_linker-B1Cg7XXW.js:di`，取得執行後的 run item `img`，覆蓋 `runitems/${id}.png` 動態路徑 → 官方公開素材網址 → `client/assets/runitems/` → 原版 `Li`／Wiki／戰鬥物品圖示。執行期已把 potion／elixir／blessing 設為 img，但 manifest 未宣告它們；不能用清單內檔案全存在推論所有實際圖片完整。既有 9,385 個鎖定記錄與公開遊戲版本保留，不更新原版程式、不改裝備或玩家資料，也不使用無關替代圖。
-**整理命令：**開發環境需 Python＋Pillow、Node.js 及 curl。執行 `python -X utf8 scripts/mirror-official.py --check` 只檢查依賴、圖片解析與不可變檔案雜湊；缺漏時退出非零、不更新鎖檔。執行不帶 `--check` 的同一腳本才補抓缺漏／修復損壞檔，下載先存暫存檔，驗證成功才替換；全部通過才更新 assets-lock。不能把 HTTP 200 的 HTML 錯誤頁、截斷資料或錯版雜湊當作成功。允許原版鎖檔已明訂為空的 walls.bin，不把合法空牆資料當成缺圖。`build/main-BhDiOjbR.js`、index.html、sw.js、status.json 是本機產生物，不以歷史原版雜湊驗證或覆寫；缺少時先執行 prepare-client。
-**最小案例與發布：**`python -X utf8 scripts/test-asset-mirror.py` 驗路徑越界拒絕、HTML 不覆蓋既有檔、失敗不發布半檔、合法空 binary 與 immutable hash；`node scripts/test-assets-ui.cjs` 以原版動態定義列出 32 張實際 HTTP 圖，逐張確認 200、PNG、鎖檔 hash、24×24 解碼，截圖於私人 `var/runitems-assets-preview.png`。新增動態資產路徑、改素材 manifest 或發布下載包時觸發同集合，尚未接入 CI。玩家使用提交後的完整 ZIP 即含圖檔，無需在玩家電腦執行素材下載器。發布／回復須同批處理圖檔、鎖檔與工具；本次只 commit，依使用者要求等確認後才 push。
+
+- **資料鏈：** 固定以 build `9742f92f6` 的 `reference/sw.js`、`manifest.json`、`assets-lock.json` 為準。`scripts/mirror-official.py` 會追蹤圖集、模型、水面及故事圖的依賴。`scripts/asset-dependencies.mjs` 透過 `native-host.mjs` 載入原版的 `soul_linker-B1Cg7XXW.js:di`，取得執行時才決定的 `runitems/${id}.png` 動態路徑。
+- **檢查：** `python -X utf8 scripts/mirror-official.py --check` 只檢查依賴、圖片解析和不可變檔案雜湊，有缺漏時以非零結束碼退出。
+- **補抓：** 不加 `--check` 時才會下載補齊。下載先存成暫存檔，驗證通過才替換，全部通過才更新鎖檔。HTTP 200 的 HTML 錯誤頁、截斷的資料或版本不符的雜湊都不算成功。
+- **不受鎖檔驗證的檔案：** `build/main-BhDiOjbR.js`、`build/native-engine.mjs`、`index.html`、`sw.js`、`status.json` 都是本機產生物。
+- **需要的工具：** Python 加 Pillow、Node.js、curl。只有整理素材時才需要，玩遊戲用不到。
+
 ## 修改紀錄
-- 2026-12-03：最終版再驗 COFFEE_LOOT_END=win/death/abandon 的 test-loot-recovery-ui 三種出口全部 PASS，win 同時設 COFFEE_LOOT_LARGE_SAVE=1／COFFEE_LOOT_AGE_HOURS=7；各自包含實際背包與正常隊長下一場入場。另 COFFEE_LOOT_COMMITTED=1 的已入庫但未收到回覆就關頁案例 PASS，新的補領是 again:true、同一批 UID／屬性、重送前後資料庫不增量，且會顯示原有「已在帳戶」通知。原測試曾在刻意切換新頁網路時取消正在恢復的請求、或未等通知便按下一步，導致 timeout／未處理 promise；調整為監聽實際自動補領與正常確認流程，等待失敗有明確回報，失敗輪不算 PASS。
-- 2026-12-03：最終 test-lifecycle-ui.cjs 五段 PASS（實際離線戰鬥、已提交 loot 回覆遺失、離線保存、未確認保存關頁、登出重登），不是只看 API 200。node scripts/test-story-rules.mjs 46 條原版選獎／轉職及兩關未完成校正斷言 PASS；COFFEE_PROMOTION_JOB=wizard node scripts/test-story-ui.cjs prt_castle play PASS，巫師 Job 1 保存 200、pending=false、page.reload 後職業保留、隊長下一場 classDef=wizard。這輪沒有重跑 28 條轉職 HTTP 全集合，前版結果不混成本次；Job 50 隔離門檻與原 ending 加速限制仍適用。只修改 master 的客戶端生成鏈與恢復 helper，server／schema／掉率未改；沒有部署既有 1.0 玩家容器或用真實玩家資料驗收。瀏覽器儲存配額耗盡、作業系統強殺、多人／塔未驗。
-- 2026-12-03：使用者澄清偵測懲罰停用只是測試準備，真正需求是正常遊玩／結算入背包。以 efc26e5 加本次 diff 新增 test-loot-recovery-ui，先重現普通關卡 loot 請求尚未提交時 pending=false、fullIntent=false，Zw 允許下一場，FAIL；舊生命週期只丟棄已經提交的回覆，再驗資料庫背包，沒有把未提交／下一場覆寫／真正背包 UI納入，所以漏掉。另 test-vault-encoding 在大型 bytes 重現 Fx RangeError，原 Kw 靜默 catch 造成未持久化。依上矩陣修正，將這些入口列為以後掉落、保存或恢復改動的必要集合；尚未接入 CI。
-- 2026-12-03：修復後普通／模擬待領 7 小時的關頁補領通過；正式隊長→原版受控掉落→封鎖首次 op/loot（確保未提交）→下一場 gate 返回 false→完整意圖及記憶體／加密 vault／伺服器 rev checkpoint 一致→關頁→新頁相同意圖→恢復網路→收據→補領通知→每個 gear UID／屬性比對伺服器與客戶端→實際背包 item-cell→同請求重送 again:true、無額外入庫→正式隊長再進下一場。最初測試未正確監聽開頁前可能開始的補領回覆，及把補領通知確認放在錯誤畫面時點，曾 timeout；修正測試觀察與正常確認按鈕後通過，沒有延長產品期限或繞過 UI。既有 lobbies 401 保留，不算本次補領失敗。
-- 2026-12-03：最終編碼支援 0／1／256／40000／200000／900000 bytes 與 Node Buffer 基準完全一致、decode 逐 byte 相等，test-vault-encoding PASS；以 400000 字元合成 run 文件與 7 小時待領完成相同真實關頁／補領／實際背包／下一場案例 PASS，超過 6 小時不再丟棄。這是本機紀錄時間模擬，沒有等待 7 小時。test-loot.py 隔離 PostgreSQL／HTTP 3 組 PASS（5.311 秒），涵蓋裝備／卡片、收據去重與非法／越權拒絕不寫入。完整版本／來源 hash 於私人 var/loot-flow-verification.json，背包截圖 var/loot-recovery-backpack.png 已檢視，顯示原新手裝外的三個新物品；不以結算圖片或 HTTP 200 單獨當入帳證明。
-- 2026-12-03：依使用者指示只選 master 驗玩家流程，基線 9fb7f76 加本次精確 loopback 陷阱修正及 QA diff。新建隨機隔離 PostgreSQL 18／Python 3.12、Node 22 web，動態埠，Windows Chrome／Playwright 真實頁面；未接觸既有 1.0 或其他玩家容器。最初 9fb7f76 的 test-save-retry-ui.cjs retry 三組 PASS（送出前中斷、已提交回覆遺失、503／連續十次相同意圖、延遲交錯、真衝突與登出重登），test-loot-ui.cjs grant PASS（真實建角入場、原版召喚、3 件實際獎勵與去重／重登），test-story.py 7 組 PASS（26.125 秒），海盜船原 ending→保存→下一關 PASS；這些初次結果未包含後續陷阱修正。使用者指出大量怪物是懲罰後，追到 springTrap／Ea／s6，按矩陣停用本機懲罰；首次畫面不能當成正常遊玩驗收。
-- 2026-12-03：陷阱修正後 node scripts/test-local-trap.mjs PASS；node scripts/test-story-rules.mjs 46 條原版選獎／轉職鏈及兩關未完成校正斷言 PASS。隔離 web 分別執行 COFFEE_TEST_GENDER=m/f python scripts/test-promotion.py，各 1 組、14 條職業路徑 PASS（16.699／16.851 秒），含原始一轉、本人城堡 run、Ew／qw／io 投影、單次獎勵及同 ID 重送、Base／原裝備／一轉天賦保留、二轉 Job 1 EXP 0、登出重登及二轉副本入場；男女合計 28 條。套件間僅重啟隔離 web 清掉測試間限流累積，沒有改產品限制。
-- 2026-12-03：最終 node scripts/test-lifecycle-ui.cjs 五段 PASS：真實登入／建角／隊長與離線戰鬥回應；已提交 loot 回覆遺失後原呼叫者相同意圖重送；保存前完整離線、恢復後單次提交；已提交保存未收到回覆就關頁、同瀏覽器新頁恢復；明確登出後真實 UI 登入讀回。最終 lootAttempts=2、lostSaveAttempts=1、gear=3、finalRevision=5、誤報對話=0、pageErrors=0；獎勵 UID 和屬性比對一致。另 COFFEE_PROMOTION_JOB=wizard node scripts/test-story-ui.cjs prt_castle play PASS：原版城堡結尾選巫師、選獎、保存 200、pending=false、巫師 Job 1／EXP 0，真正 page.reload 恢復巫師後由隊長再入原野，實際 game.classDef.id=wizard、HUD 00:02。最終截圖已檢視 var/lifecycle-offline-battle.png（HP 正常、無首領環）及 var/story-prt_castle-next-stage.png（巫師）；var/lifecycle-loot-confirmed.png 為受控測試擊殺的結算，不是自然通關。版本與測試 hash／限制見私人 var/lifecycle-verification.json。
-- 2026-12-03：本次必要集合均完成；未跑從 Lv.1 自然練至 Job 50、完整劇情前半、長局、伺服器程序崩潰、多人、塔、Mac 或 coffee-1.0。既有 lobbies 401 不屬本次完成聲明，未為消除它而改認證。只更新 master 產生器／client 與回歸測試，沒有啟動或部署玩家服務；目前 1.0 容器不變。後續需套用者更新 master 完整來源、執行 Start-Coffee 重建並重新開頁。
-- 2026-12-03：依使用者要求提交目前既有修改：Windows 啟動器改為尋找可執行的 Python 3，Docker 拒絕存取增加去識別錯誤分類；劇情未完成結尾不得記成通關，保留舊客戶端未完成結算的校正回覆，等待／重試及一般 loot 延後送出接回既有保存流程。來源為 Start-Coffee.ps1、scripts/repair-db.py、standalone.py、scripts/native-api.js、scripts/prepare-client.py、scripts/story-save.js，產生物為 client 主程式。此次提交前核對 Python／PowerShell／JavaScript 語法及 whitespace，`node scripts/test-story-rules.mjs` 46 個選獎／轉職案例與兩關未完成／舊投影校正斷言 PASS。這輪只整理並推送既有異動，沒有重跑隔離 PostgreSQL、瀏覽器完整生命週期、Docker 權限故障或實機啟動驗收；不能據此聲稱這些整合分支通過。版本基線為 6c3e015 加本次 diff，私人驗證清單 var/push-branches-verification.json；未提交玩家匯出 JSON 或 var 暫存。
-- 2026-12-03：最終 authority 集合 `node scripts/test-authority-rules.mjs` PASS；隔離 `python scripts/test-authority.py` 4 組 PASS（6.259 秒），含原版帶卡丟棄退回、綁定物品刪角銷毀及未確認移除／非空 wipe 拒絕。`node scripts/test-authority-ui.cjs` 真實登入→開始遊戲→角色面板背包→丟棄及確認→保存→寵物管理員購買按鈕→保存→重登 PASS；畫面已檢視 `var/authority-discard.png`／`var/authority-pet-accessory.png`，卡普拉 10000→9800、配件已購買。`node scripts/test-save-retry-ui.cjs retry` 3 組 PASS，涵蓋提交後遺失回覆、同意圖重試、503、延遲／編輯交錯、真衝突、登出重登；沒有為了消除錯誤而取消權威或調高限制。塔／多人／完整自然劇情／其他電腦未驗，既有 lobbies 401 仍存在，非 authority 保存誤擋。
-- 2026-12-03：本機 web 已只更新 Python／原生規則並重啟，客戶端使用唯讀掛載；核對新程序 standalone.py `d6c7a038ad8d909be106786069473dcf8e4de4aff1b6e67c0fc8cb6f0fcac46d`、native-engine `3eff7ef3b189eca71b1fe540f1ee7d4d5c50707c8417e652e1d0994afc2ebe79`、實際 HTTP 提供的 client `1167105837a4d41eb6791b7826de31811e324b52650b5d948ee7ac3f96e245dc` 與本次受測檔案一致，PostgreSQL 健康；這只證明本機部署版本，實際玩家流程證據來自上述隔離驗收。沒有測試真實帳號、清除玩家資料或執行全帳號遷移；舊格式在玩家下次有效讀取時才依正常流程私有備份並整理。其他電腦需更新完整專案及 Start-Coffee、重新登入；教學產生器與 HTML 同步補排錯，32 步及頁內錨點已檢查。回復程式來源與產生物須成套，保留 .env、volume、服務記號、快照與收據，不覆蓋新進度。
-- 2026-12-03：修復劇情結算及全專案 `403 authority` 合法流程誤擋，基線 HEAD `0bb2d0cbce168e18a5755f43d0bc41d7f498d869` 加本次 diff。原版海盜船／城堡選獎皆遭 Python／原生兩層新物品檢查拒絕；另 `Ys` 曾在 doc 未變時直接清除 run claim。新增伺服器原版 q3 報價、同角色／關卡單次領取、原子保存與局部 storyItems 回覆；未知結果重送同 wid，舊 pending 的 ID／UID 保留並以伺服器權益欄位校正，原 pending 私有備份。舊 tests 沒帶真實選獎，也沒走等待上一場再開新關卡；此次測試從原版建構及實際 ending 入口補上。必要命令為 `node scripts/test-story-rules.mjs`、隔離 web 的 `python scripts/test-story.py`，及 `COFFEE_ISOLATED_TEST=1 COFFEE_UI_URL=<隔離網址> node scripts/test-story-ui.cjs <prt_castle|sunken_story> <play|builder|retry|legacy>`。本次 46 個原生案例 PASS（九職×男女海盜船、十四轉職×男女城堡）；共用 authority 修正後 7 組 PostgreSQL／HTTP PASS（24.627 秒），含跳過前置、失敗／不變 doc 退出、偽造權益、並發、重送、舊 claim、版本不符。
-- 2026-12-03：劇情畫面已在本次早期原版 ending 測試通過：城堡 29.333 秒、海盜船 24.021 秒，真實職業／獎勵選單→保存 200→返回角色→廣場隊長→下一關 HUD 00:02；受控跳到原 ending 並擊殺末王，不等於全段對話及自然戰鬥通關。保存回覆遺失 retry 及 legacy 校正亦 PASS，保存等待期間 unrelated doc、isNew／safe 改動保留。私人截圖 `var/story-prt_castle-next-stage.png`、`var/story-sunken_story-next-stage.png`；完整版本證據 `var/story-verification.json`。後續 authority 擴充僅增加合法移除、寵物交易與舊格式整理；完整共用回歸另記下段，不把早期畫面結果冒稱為後續新版本全劇情實測。
-- 2026-12-03：以 HEAD 的原 `validate_projection` 對原版 K5／XI／YI／N_ 和 js 整理產生的五種真實投影逐一重現 403 authority；不是只搜尋錯誤字串後刪檢查。修正保存對 drop、刪角及明確 wipe 的精確驗證；寵物購買改由 `petAccessory` 以原版 mb／Wn／N_ 原子處理。登入整理 `projectionNormalize` 只可從內部呼叫，migrations 保留前值、services 版本記號使重入不重抽；不同意圖重用 wid、越權、變造卡片／品質／金錢仍拒絕。新案例為 test-authority-rules.mjs／test-authority.py／test-authority-ui.cjs，資料由 var/authority-fixtures.json 供應，僅測試隔離帳號。先前測試只覆蓋新手裝、換裝與交易，漏了原版刪除意圖、寵物本地扣款與 GI/UI 升級；以後修改投影受保護欄位或新增本地寫入者觸發此組。尚未接入 CI，不能以規範落檔聲稱已自動阻擋。
-- 2026-12-03：共用修正後相鄰正式 HTTP／PostgreSQL 回歸：`python scripts/test-starter-entry.py` 4 組 PASS（29.605 秒，九職×男女首次保存及入場、偽造與並發拒絕、混版 fail closed）；`python scripts/test-loot.py` 3 組 PASS（3.179 秒）；`python scripts/test-backend.py` 8 組 PASS（4.371 秒，保存版本／去重、商店、精煉、寶石、節慶及 run 所有權）。test-backend 所需 coffeeqa1202 僅在隨機隔離 PostgreSQL 建立合成基線，沒有複製或操作真實帳號。初次多套件共用程序的累積登入觸發原有限流 429，屬測試隔離不足，該輪不算 PASS；改每套件重啟該隔離 web 後通過，沒有提高產品限流。測試 seed 初版誤指定 expression unique index 的衝突欄位導致零案例、UI 初版缺 record、遮罩及同名按鈕定位失敗也均不算 PASS；測試入口已修正。
-- 2026-12-02：整理缺漏素材，基線 HEAD `6a13ae53a494cd7f8f9918728bb6fdece6567b23`。原清單 9,385 檔均在本地，既有 7,239 張圖片可解析；完整依賴檢查擴入原版執行期 img 後重現 32 張 runitems 缺漏（退出 1），包含 12 藥水、10 藥劑、10 祝福。已從原公開素材路徑補齊正確 24×24 PNG，保留所有既有鎖定記錄不變，新增 32 筆大小／SHA-256 與動態來源的模組雜湊。修復的是下載器漏追執行期路徑，未修改遊戲、網域限制或玩家資料。最初掃描器將六個合法空 walls.bin、三份真正 HTML 頁誤判，已依原鎖定型別修正；初次下載有 28 張成功、4 張因 Windows 並行建立父目錄時的暫時解析結果被安全檢查拒絕，改為工作執行緒前串行建立並核對目錄後，剩餘四張成功；失敗批次不更新鎖檔，沒有放寬越界限制。
-- 2026-12-02：`python -X utf8 scripts/test-asset-mirror.py` 四案 PASS（0.114 秒）；最終 `python -X utf8 scripts/mirror-official.py --check` PASS（9,417 路徑、0 下載、0 失敗），既有 9,385 筆鎖定內容逐筆與 HEAD 比對一致。`node scripts/test-assets-ui.cjs` PASS（32 個真實本機 HTTP 200、PNG content type／hash／24×24 解碼），素材預覽已逐格檢視；本輪圖片總數為 7,271。此次僅素材及下載／檢查工具，未啟動遊戲或接觸玩家帳號／資料庫，不用後端全套測試代替圖片驗收。未宣稱未知的未來遊戲版本或所有動態分支均已覆蓋。證據包含相關未追蹤新圖及新腳本 SHA-256，保存於私人 `var/assets-verification.json`；圖檔將納入本次 commit，未 push，等待使用者確認。
-- 2026-12-02：把資料庫憑證檢查／修復接入 Windows 與 Mac 正式啟動檔。`Start-Coffee.ps1`、`Start-Coffee.command` 在準備 client／保留或首次建立 .env 後呼叫 `scripts/repair-db.py --startup`；`Start-Coffee.cmd` 沿用 PowerShell 入口。共用流程先驗目標、建置最新 web、只啟動 db 並等 TCP 就緒，再驗既有 volume 與認證；只有確認密碼不一致才先備份並同步，失敗依既有保護停止／回復。正常憑證不輪換，web 只在最後重建程序一次，HTTP／PostgreSQL 通過才顯示網址。`compose.yaml` 的 pg_isready 改查 TCP 127.0.0.1，避免初始化期間只有臨時 Unix socket 就誤判就緒。web 重建使用 45 秒停止等待。原 `--repair` 管理入口相容，玩家不必再手動下載固定 SHA 的修復腳本；同步搬家手冊、教學產生器與 HTML。
-- 2026-12-02：以真正 Windows 啟動檔、隨機隔離 compose 專案重現舊版 FAIL（10.624 秒）：啟動 exit 0，但 probe 仍 password mismatch。新增 `scripts/test-db-recovery.py:Recovery.test_windows_startup_automatically_recovers_existing_database` 與 `Recovery.test_first_start_builds_and_initializes_database`；修後兩案 PASS（76.233 秒）。Windows 案經 PATH 內私人 py shim 呼叫已安裝 Python，COMPOSE_FILE／COMPOSE_PROJECT_NAME 僅指向隔離專案，以完整當前來源建置私人 QA image，真實舊 volume 與 sentinel 不變、備份一次、第二次啟動不改雜湊，並正式註冊／登入／保存／登出／重登讀回成功；真實專案 .env 前後位元組一致。全新案例由無容器／無 volume／無 QA image 開始建置並啟動，確認空帳號庫與 TCP 認證。這不代表已在全新 Windows 安裝 Docker／WSL，亦未對真實玩家資料演練改密碼。
-- 2026-12-02：最小回歸以同一測試檔另選六案 PASS（92.934 秒）：`test_healthy_check_is_read_only`、`test_password_mismatch_repair_backup_restore_and_web_connect`、`test_failed_backup_does_not_change_password`、`test_failed_post_change_verification_restores_original_credential`、`test_web_start_failure_is_not_reported_as_complete`、`test_non_password_failure_does_not_change_credentials`。使用已安裝 Python 執行 `python -X utf8 scripts/test-db-recovery.py Recovery.<測試名> ...`；上述兩組為本輪完整必要集合，非過去結果。覆蓋真實 PostgreSQL 備份還原、失敗不修改、驗證失敗回復、web 不健康不得完成及非密碼錯誤不誤修。PowerShell AST、Git Bash `-n Start-Coffee.command`、32 步教學產生／錨點／啟動檔路徑及 CRLF 感知 diff 檢查通過；首次 Git Bash 受限環境命名物件權限失敗不算 PASS，允許必要物件後語法檢查才通過。依使用者既有指示不做 Mac 實機測試。本次未改遊戲規則或 UI，不另跑戰鬥全套。
-- 2026-12-02：版本綁定基線 `4da9241d10fa80b0a8f2e4a313e480df6ddca80c` 加本次 diff／相關產生物，SHA-256 見私人 `var/startup-auto-verification.json`；所有 QA 容器、volume 與私人 QA image 由具隨機前綴及範圍驗證的清理流程移除，修復備份保留於忽略的 var/recovery。發布須一併更新啟動檔、repair-db.py、compose 與教學，不只下載舊 repair-db.py；不用搬移或清除玩家庫。回復前版啟動流程不會逆向還原已同步的憑證，既有 .env／volume 保留；若要回復憑證須使用已保存的私有備份及既有回復流程，不批次覆蓋新玩家資料。跨電腦、同時多個啟動程序及 Mac 實機未驗；門檻仍由代理執行，未接入 CI。此次只更新原有專案手冊，未修改共用 AGENTS 規範。 測試後另出現戰利品相關 standalone.py／native-api.js／prepare-client.py／test-loot-ui.cjs 修改，保留且不包含於本次提交；本次啟動驗證的遊戲程式仍為上述基線，native engine hash 已與該基線驗收紀錄比對一致，不把其他工作中的版本視為已驗。
-- 2026-12-02：使用者回報 `5872b2a` 仍出現跨裝置提示，補查到兩條漏測路徑：`oT` 只取 gacha 狀態，但後端把它當交易存檔，三次讀取 rev 0→3；`ml` 的延遲 GET 經共用 `Qo` 把已確認 rev 1 回退到 0。均以同一隔離瀏覽器／帳號、正式呼叫者重現，不依賴另一裝置或造假的衝突回覆。修正 gacha 無 ball 的明確只讀分支，ball 0 仍為實際交易、null 仍拒絕；共用 `Qo` 拒絕不合法版本及較舊投影。原 PUT 重試修正保留，真正衝突仍回 409。新增 `coffee-save-conflict` 客戶端版本 `save-order-2` 與後端 `save_conflict code=revision` 記錄，僅含操作 ID、階段／版本與 rev，不記 token、帳號、物品或存檔。不能由單張截圖斷定每次都是相同原因，新增觀測可供後續定位。
-- 2026-12-02：最終最小集合皆在隔離 PostgreSQL、Chrome 以正式登入與瀏覽器原保存／交易函式驗證，環境為 `$env:COFFEE_ISOLATED_TEST='1'`、`$env:COFFEE_UI_URL='http://127.0.0.1:18881/'`。`node scripts/test-save-retry-ui.cjs gacha` PASS（6.594 秒）：三次只讀狀態不改 doc／rev、實際 ball 0 抽取扣一次、同收據重送不再扣、null 拒絕、後續保存。gacha 另需 `$env:COFFEE_QA_CONTAINER` 設為本輪隔離 `coffee-order-qa-<8位hex>-web`；測試只對剛建立的隨機 QA 帳號，在 rev 0 時以隔離 SQL 準備三顆真實球種材料，再經 GET 套用。`node scripts/test-save-retry-ui.cjs ordering` PASS（6.630 秒）：GET 舊回覆、兩筆真實賣裝交易回覆倒序、收益與物品單次異動、歷史收據重送、後續保存與重連。`node scripts/test-save-retry-ui.cjs retry` 三組 PASS（15.044 秒），保留斷線重試、真實外部寫入拒絕與重登案例。`node scripts/test-character-entry-ui.cjs` PASS（14.859 秒），建角保存／入場 200、戰鬥計時 00:02，無頁面例外。早期新增測試誤用 fetch Response.status() 導致測試本身 FAIL，已修正為 status 屬性；該次不算 PASS。既有 lobbies 401、塔與多人完整流程仍未驗收，本次沒有擴測長局或宣稱全專案通過。
-- 2026-12-02：本次證據綁定基線 `5872b2a145c1fffb56bab3159122a5e0921a9a3a` 加實際 diff，完整 SHA-256 於私人 `var/save-order-verification.json`：standalone.py `4de15286a0ef7cd90c90c1517d91d8e9b90908077b1531136ca67f174f9df507`、client 主程式 `ed563ec19c3ac433b03e508763539f757944e1b0e833bcebde672ecedf034e04`。本機部署先核對 Python 與 Git 基線一致，再更新產生物、Python 並以 `docker compose restart -t 45 web` 保留資料及等待在途請求；已核對實際 web 內 Python／native hash 及 8787 提供的 client 位元組符合被測版本。未讀寫真實角色來測試，未刪 volume 或修改 .env；已開分頁仍需重新整理。其他電腦更新完整專案、執行 Start-Coffee，再重開分頁；回復須同批回復後端、產生器與 client，缺陷也會恢復。CRLF 感知 diff 檢查與 JavaScript 語法檢查通過。只宣稱已覆蓋列出的邊界；此矩陣尚未接入 CI。
-- 2026-12-02：修正單機「另一台裝置使用過」誤報的可重現路徑。舊版 `Ys` 在保存已提交但回覆遺失後會產生新 wid，仍帶舊 rev；後端正確回 409，前端卻一律當作另一裝置。舊測試只驗伺服器相同 wid 重送，漏了瀏覽器失敗後會重建不同意圖；新增 `scripts/test-save-retry-ui.cjs` 以正式 UI 登入、原版保存建構器／回覆處理及真實隔離 PostgreSQL 重現。修復由 `scripts/prepare-client.py` 產生：只保留一筆未確認保存的完整閉包，重試保留 wid、doc／patch、rev、run／rk／drop 等原欄位；確認後同次等待流程送出後續修改，避免進副本等呼叫者提早繼續。刷新先確認未決保存，舊收據不能降低已確認版本，登出／換登入清除閉包；已知拒絕清除待重試，未知失敗沿用原本退避設定。未放寬驗證、未修改伺服器衝突保護或資料庫 schema。
-- 2026-12-02：最終必要集合在隔離容器與 Chrome 通過。`COFFEE_ISOLATED_TEST=1 COFFEE_UI_URL=http://127.0.0.1:18880/ node scripts/test-save-retry-ui.cjs` 三組完成標記 PASS，16.229 秒，涵蓋已提交回覆遺失、送出前斷線、503、連續十次同意圖、完整 doc／patch、keepalive、延遲與重疊呼叫、重試間修改與刷新、明確 403、新投影不被舊收據回退、真正另一 session 409、登出重登恢復。上述是環境變數與命令記法；PowerShell 使用 `$env:COFFEE_ISOLATED_TEST='1'` 及 `$env:COFFEE_UI_URL='http://127.0.0.1:18880/'` 設定。同環境 `node scripts/test-character-entry-ui.cjs` PASS，15.758 秒；正式建角保存 200、隊長選關／難度入場 200、實際戰鬥 HUD 00:02，畫面已檢視。初期隔離服務未就緒、錯用不在保存白名單的測試 key、等待素材就緒逾時不算 PASS；最終保存案例使用正式 `run.v1.*` key，圖形驗收由獨立入口腳本完成。既有 lobbies 401 仍未處理；未做長局、塔或多人完整驗收。必要集合仍由代理依矩陣執行，尚未接入 CI。
-- 2026-12-02：測試綁定基線 HEAD `d6ffbf103dfb4b6c9d3ef11aa94779a34a2ebe5a` 加本次 diff；最終 client 主程式 SHA-256 `738ccd22c650c3d950775d41e4a40ca6c9dda53ad840fc6bfddba1cd96ec898c`，產生器 `d5e3c6844cdb7d4941a7e863c26fbcc042e9b539ceaa9d2fa53abcfe9fe49461`，測試 `5ea2653e7f1020bb8edbdc209bcf28d7197e931f54091b40b46536f8e90b959c`，完整證據 `var/save-retry-verification.json`；遊戲畫面 `var/new-character-entry.png`。本機 8787 提供內容已比對與檔案一致；需重新整理既有分頁才會載入。其他電腦保留 .env 與資料庫，更新專案後執行 Start-Coffee 再重開分頁；不刪帳號。發布或回復須同時更新產生器與 client 主程式，標準啟動會同步產生 native engine；無資料遷移，回復前版會恢復此缺陷。`git -c core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol diff --check` PASS；client 的既有 `-text` CRLF 會被預設 diff --check 當成行尾空白，故以 CRLF 感知選項驗證，保留既有產生物換行格式。
-- 2026-12-02：修復另一台新電腦搬家時的泛用錯誤。Python 3.14 可重現 `game_url()` 對既有 `.env` 使用 `utf8-sig` 引發 `LookupError`，原本被掩蓋成 Docker 未啟動；改為標準 `utf-8-sig`，同步修正 Mac 啟動檔的同一拼字。舊測試未覆蓋 Python 3.14＋既有含 BOM `.env` 路徑，新增 `scripts/test-transfer-diagnostics.py:test_01b_existing_bom_env_uses_supported_encoding`。匯入前以已解析 Docker 路徑逐段檢查引擎、Compose、web/db 容器，POST `/check` 與頁面「檢查 Docker 與本機遊戲」共用此入口；失敗保留明確錯誤代碼，區分尚未送出與結果未知。備份改為同資料夾完整暫存檔＋內容 hash 路徑原子發佈，不依賴 exFAT/FAT 不支援的 hard link；並發只會發佈相同 bytes，既有不一致備份拒絕。保留完整檔案、存檔與憑證不進普通日誌的規則。Python 3.14.64-bit 驗證：diagnostics 9 案例 PASS（0.579 秒）；`scripts/test-transfer.py` 6 個真實 HTTP／隔離 PostgreSQL 案例 PASS（11.984 秒），含預覽、匯入、正式登入、讀檔、重送、並發、同名拒絕。獨立 headless Chrome 點擊檢查按鈕、實際唯讀 Docker 探測及零 JS 例外 PASS。沙箱內嘗試因本機連線／檔案限制失敗，不計 PASS；放行後上述案例完成。未修改既有玩家資料；未進行 Mac 實機測試。下次變更設定檔讀取、備份方式或 Docker 啟動依賴時觸發這組案例；未接入 CI。
-- 2026-12-02：修正新建角色的新手通用裝備遭保存驗證誤拒，導致第一關顯示離線。先以真實建角表單重現 PUT save 403；舊測試沿用既有角色，未涵蓋原版 `js:aC` 實際新手裝，新增 `scripts/test-starter-rules.mjs` 由原版初始化產生九職×男女 18 份投影，再以 `scripts/test-starter-entry.py` 驗正式 HTTP／隔離 PostgreSQL。最小集合結果：`node scripts/test-starter-rules.mjs` PASS；隔離 web 執行 `python scripts/test-starter-entry.py` 四組 PASS（25.045 秒），涵蓋保存、卸穿、入場、同 ID 重送、非法發裝、越權及並發版本拒絕。另以同腳本 `StarterEntry.test_04_partial_deployment_fails_closed` 重驗真正舊版原生規則與目前 Python 混用遭拒，PASS（0.796 秒）；舊版規則由 Git `d5f62828e0ecf0994a880bba2ffe0443002394e6` 產生至私人 var，需保留該版本歷史。`node scripts/test-second-job-rules.mjs` PASS（14 職、42 專精、1,050 圖示、84 技能），隔離 web 的 `python scripts/test-large-import-login.py` PASS（1.493 秒）。必要集合未接入 CI，仍由執行代理依矩陣執行。
-- 2026-12-02：`scripts/test-character-entry-ui.cjs` 使用隔離空帳號，從正式登入／建角到隊長、原野與難度按鈕，男劍士、女魔法師均驗得保存 200、入場 200、實際 HUD 戰鬥計時達 00:02，無頁面例外或離線提示；以 `COFFEE_ISOLATED_TEST=1`、`COFFEE_UI_URL=http://127.0.0.1:18879/` 執行 `node scripts/test-character-entry-ui.cjs`，女法師另設 `COFFEE_CREATE_JOB_LABEL=魔法師`、`COFFEE_CREATE_GENDER=f`。截圖為私人 `var/new-character-male-final.png`、`var/new-character-female-final.png`。初期測試的服務未就緒、關卡 fixture 誤填地圖素材名、重名與未按最終難度確認造成的失敗均不算通過；目前入口測試已修正。其餘職業為原生初始化及 HTTP 入場驗收，未宣稱逐職業長局或多人驗收；既有 lobbies 401 另留待處理。
-- 2026-12-02：本次部署須保留 `.env` 與原資料庫，先以 `scripts/prepare-client.py` 產生規則，再更新完整專案並重建 web（玩家執行 Start-Coffee）；Python 要求 `starterGrantsVersion:1`，混用舊規則回 503 `nativeVersion`，不得只更新 standalone.py。無 schema 遷移；回復須把 Python、規則來源與產生物一起回到前版並重建 web，前版的新角色缺陷會恢復。已核對本機執行檔 SHA-256：standalone.py `7b533008e883e8ca9181b3eb92e2c145dd57912b661fc8f72194461b2b46d40d`、native-engine.mjs `0efe5a656fe21935725c8e6e6fe0f5459242cbf5d49f975a2073e779aa10dd74`；私人證據位於 `var/starter-deploy-hashes.json`。同步教學來源與 HTML 排錯列，未修改網域限制提示。其他電腦尚需下載更新，未宣稱遠端已部署。
-- 2026-12-02：新增 `scripts/repair-db.py` 處理另一台電腦重下載後新 `.env` 與既有 volume 憑證不符。預設只讀診斷；`--repair` 明確要求修復，先核對 Compose 專案、db service、既有 volume、固定 coffee 使用者及資料庫、web／db 有效設定一致，再用一次性 web Python 真正驗證連線。僅在確認 password authentication failed 時，以 db 容器既有本地認證備份 `pg_dump -Fc` 及原角色 verifier 到私人 `var/recovery/`，用 psql `\password` 的 stdin 同步，不把密碼放命令列／日誌；驗證失敗回復原 verifier，備份失敗不改憑證。成功後從目前專案來源 `up --build --force-recreate web`，避免重新建立容器時丟失檔案修正。沒有改 schema 或玩家資料，不改 host 認證、不刪 volume；啟動器在 `.env` 遺失時產生新值的既有行為仍存在，更新時應保留 `.env`。排錯同步於教學產生器、離線 HTML 與 `CHARACTER-TRANSFER.md`。此工具需在發生錯誤的電腦執行，不能用代理本機健康狀態代替該電腦修復驗收。
-  **驗收及回復證據：**以 HEAD `060f5cd` 加本次實際 diff，Windows／Python 3.14 驅動 Docker Compose、PostgreSQL 18／Python 3.12 web image，`python -X utf8 scripts/test-db-recovery.py` 四例 PASS（40.747 秒）：健康診斷不改密碼或啟動 web、真實密碼不符修復與原表／volume 保留、custom dump 還原比對及 web 真連線、備份失敗不改密碼、修後驗證故障注入回復原 verifier（備份還原與真連線屬同一成功案例）。新增 web HTTP `/api/health` 檢查後，僅重驗受影響的成功案例與 web 故意啟動失敗案例，兩例 PASS（38.880 秒）；五個不同必要案例均有觀察結果。第一次 fixture 碰到 PostgreSQL 初始化暫時程序切換，未算 PASS；改成確認 PID1 是正式 postgres 且 ready 才測，不修改產品等待或認證。測試只建立／清理 `coffee-recovery-qa-<隨機碼>` 專案及其 volume，原玩家服務未重設密碼；斷言資料、volume 身分與原 verifier 回復，並驗證輸出不含測試明碼。備份失敗或回復失敗均停止、不偽造完成；資料庫認證已恢復但 web 建置／健康失敗會單獨報錯，不把容器建立視為遊戲可用。遠端那台電腦尚待執行與確認，Mac 實機依既有要求未測；此恢復流程尚無 CI 自動門檻。
-- 2026-12-02：修復所有職業都可能遇到的「卸下後無法裝備」。已登入角色面板 `LG:K` 在實際按鈕／雙擊入口執行 `Lh().uids.includes`；後端卻回傳 `trade:{}`，因此在進入 `G5` 及送出保存前就 TypeError。新增 `standalone.py:client_reply` 統一完整的無交易權益投影，涵蓋登入／讀檔／保存、原生操作及舊 save／op 收據重送；不修改存檔、權限、帳本、價格或職業規則。
-  **漏測原因及觸發條件：**最初 67 武器案例只呼叫 `G5`，而 headless host 沒有已登入玩家的 `Lh()` 狀態，繞過真正 UI 入口。以後修改共用玩家回覆、交易投影或裝備流程，必須跑 `scripts/test-trade-projection.py` 及至少一個已登入玩家的 `scripts/test-equipment-ui.cjs`，不能以函式 PASS 代替畫面。門檻已寫入本矩陣與測試，尚未自動接 CI；未修改共用 AGENTS 規範。
-  **實際通過集合：**基線 HEAD `057a59b` 加本次 diff；`node scripts/test-equipment-rules.mjs` 涵蓋 23 職×男女×306 定義的 28,152 組、2,704 組額外槽位、17,052 組他角綁定／占用拒絕，產生 460 個實際客戶端投影；獨立 PostgreSQL／HTTP 執行 `COFFEE_ISOLATED_TEST=1 python scripts/test-equipment-http.py`，460 組正常保存、卸下重穿、重送、意圖衝突拒絕與讀檔，加最後登出／重登及舊收據修復，311.663 秒 PASS。`python scripts/test-trade-projection.py` 3 案例 PASS；`COFFEE_ISOLATED_TEST=1 python scripts/test-large-import-login.py` 大型匯入、登入、付費操作及舊 op 收據重送 PASS（1.687 秒）。環境為 Docker Linux、Python 3.12、Node 22、PostgreSQL 18；沒有寫入正式／他人玩家資料。
-  **實際畫面驗收：**`node scripts/test-equipment-ui.cjs` 用 Chrome 正式登入 → 選角 → 進廣場 → 開角色面板 → 按裝備 → PUT save 200 → 卸下 → 雙擊穿回 → 確認卡片／物品屬性不變 → 新瀏覽器登入讀回。隔離副本的男性巫師、男性劍士、女性詩人武器皆 PASS，劍士另九個槽位（頭上／中／下、護甲、披肩、鞋、兩個飾品、盾）皆 PASS；這是代表性畫面搭配全職業 HTTP／規則矩陣，不宣稱逐件 306 種裝備都點過畫面。亦在使用者明確提供的測試帳號及 `127.0.0.1:8787`，修前重現 TypeError、修後智慧魔杖實際卸下重穿及重登 PASS；只操作這個測試角色。私有驗收截圖為 `var/equipment-live-wizard-after-reequip.png`。UI 測試帳密只從環境變數讀取，不進原始碼／日誌；可用 `COFFEE_UI_SLOT` 選十個槽位、`COFFEE_UI_ARTIFACT_PREFIX` 區分證據檔案。Playwright 測試依賴位於私人 `var/qa/node_modules`，不屬玩家安裝需求。
-  **失敗與限制：**第一版 HTTP 掃描每個部位都重登入，觸發既有每分鐘 24 次保護，已停止該輪，改成同一正常 session 逐項保存、最後重登；未提高限流。極簡合成角色初次 UI 載入曾 timeout，未記 PASS，改用授權測試帳號的隔離副本與正常角色基底後完成真實驗收；延後出現的「中文頻道」遮罩及正常換裝卡片對話框由測試實際按「現在不要」／「保留」，未跳過產品邏輯。各 UI 仍觀察到既有 `/api/lobbies` 401，社交／多人不在本次修復範圍。額外極簡非 starter 物品（僅 Eh 欄位、缺掉落 tier／affixes）有 297 種會被既有投影驗證拒絕；這不是本次按鈕 TypeError 的原因，未為通過而放寬驗證或擴大存檔遷移，歷史特殊格式相容仍需獨立盤點。
-  **部署與版本：**只更新 `standalone.py` 並重啟 web，保留資料庫 volume；原容器來源核對為 HEAD 原檔 SHA256 `4d34341c7bb362c454027c1302193820fd35e380d8db68a152829ed2fd16872e`，修正版實際部署 SHA256 `5c759611ca1965f1e345303e67cac92ef39e39b1866b839f2ec53ff9d1b181b3`。新登入及實際 UI 已確認新版行為，舊已開頁需刷新取得投影。回復只取 Git 前版 `standalone.py` 複製回 web 並重啟，不刪玩家資料或收據；測試後僅補文件及測試失敗訊息去識別化，沒有再改執行碼。
-- 2026-12-02：修復大型匯入帳號登入失敗：`scripts/native-ledger.mjs` 的 `process.stdout.write` 後立刻 `process.exit(0)`，Linux pipe 仍有未送完內容，約 900 KB 合成回覆只留下 65,536 bytes；ASCII 產生 JSONDecodeError，中文可能產生 UnicodeDecodeError。兩者都被 API 舊錯誤對應顯示為帳號格式不合法。現等待 write callback 完成才結束，不改序列化內容或驗證限制。Node 官方說明：`https://nodejs.org/api/process.html#a-note-on-process-io`。
-  **本次驗證：**HEAD 基線 `dcc3804` 加本次 ledger／測試 diff；一次性 Linux Docker 容器 `python scripts/test-native-pipe.py` 4 案例 PASS（1.796 秒），真實隔離 PostgreSQL／HTTP `python scripts/test-large-import-login.py` 1 個完整生命週期 PASS（1.561 秒），`node scripts/test-second-job-rules.mjs` 14 職／1,050 圖示／84 技能／42 專精 PASS。前版已實測輸出截斷 FAIL；整合測試初版使用非正式 `history.v1` 被原版投影排除，已改成支援的 `stages-seen.v1.<id>` 動態欄位且保留完整回覆斷言後通過。測試專用隨機名稱容器與匿名資料已停止並清除，不碰使用者帳號。必要集合通過後僅補本紀錄；不宣稱使用者那台已驗收，仍需套用後登入確認。
-  **發布及回復：**新版 image 由 Dockerfile 複製修正後的 `scripts/native-ledger.mjs`；既有容器可 `docker compose cp scripts/native-ledger.mjs web:/app/scripts/native-ledger.mjs`，每次交易皆建立新 Node 子程序，下一次登入即讀新版，無須刪 volume 或重匯。需要回復時，從 Git 取前版同檔複製回容器；不能覆蓋資料庫或清除遷移／收據。將大型 JSON pipe 案例納入後續子程序傳輸或退出流程修改的必要集合，目前尚未自動接入 CI。
-- 2026-12-02：新增只讀登入診斷工具，供匯入成功但登入 bad 的環境定位階段；未修改登入、匯入、轉職或資料庫 schema。
-- 2026-12-02：依補充需求加入 Windows x86_64／AMD64／ARM64 與 Mac Intel／Apple silicon 的辨識、安裝檔對照，以及 32 位元不適用說明；Windows Arm 依 Docker 官方目前標示 Early Access，未宣稱已做 ARM 實機驗收。新增 WSL 下載替代命令、0x8007019e／0x80370102、虛擬化與 Virtual Machine Platform、Docker 要求 WSL 更新及架構不相容排錯，引用 Microsoft／Docker 官方頁。重新產生 HTML 後，Chrome 檢查 32 步編號、架構表、平台切換、390px 無頁面溢出及無 JS 例外皆 PASS；桌面及手機截圖已檢視。未執行系統安裝或改動開機設定；本次僅再改教學與本紀錄，客戶端封裝來源沿用下列已測 Git 子樹。
-- 2026-12-02：修復 GitHub ZIP 啟動時缺少 `reference/main.js`：`.gitignore` 原本排除正式產生鏈必需的 `reference/` 與 `client/`，本機已有素材導致舊驗收漏掉乾淨下載情境。納入固定 build 9742f92f6 的來源、公開客戶端與素材，保留 `.env`、`var/` 及可重建的 `native-engine.mjs` 忽略規則；`.gitattributes` 對兩個素材目錄保留原始 bytes。教學產生器與搬家手冊同步改為下載最新版完整 ZIP。從暫存樹 `ed2fa841e5a2c3d7754e175ed1b8516a7ce6ed7c` 以 `git archive --format=zip` 匯出並解壓縮至私人 `var/github-package-eucrweq2`，Windows／Python 3.14／Node 隔離檢查耗時 50.87 秒：`python -X utf8 scripts/prepare-client.py`、`node --check native-engine.mjs`、`node --check client/build/main-BhDiOjbR.js` 及 `node scripts/test-second-job-rules.mjs` 全部 PASS（14 職城堡結算、1,050 圖示、84 技能、42 專精）；9,385 個資產清單項目完整、非產生資產 hash 一致、Dockerfile 本機 COPY 來源完整，封裝不含 `.env`、`var/` 或預先產生的 native engine；私人檔名與常見憑證格式檢查未發現需排除的檔案。測後僅補本段結果。以後變更忽略規則或發布下載版時觸發此檢查；尚未接入 CI。不以檔案準備成功宣稱全新電腦 Docker／登入／遊戲完整驗收，Mac 實機仍未驗。
-- 2026-12-02：補齊玩家教學的虛擬化、WSL 2 安裝／更新與重開機、Python、Docker Desktop／Compose、Linux 引擎檢查、瀏覽器與完整套件需求；同步 `scripts/build-player-guide.py`、離線 HTML 與 `CHARACTER-TRANSFER.md`。原先僅列 Docker 下載，未完整追查 Windows `py -3`、WSL 及被 Git 忽略的客戶端來源；後續修改啟動依賴時須核對教學環境步驟。步驟勾選儲存 key 改為 v3，避免新增步驟套用舊勾選。Windows 沙箱的 `py` 別名不可執行，改用已安裝的 `C:/Users/hauser/AppData/Local/Python/pythoncore-3.14-64/python.exe -X utf8 scripts/build-player-guide.py` 產生成功；本次為 32 步。Node stdin 呼叫既有 `var/qa/node_modules/playwright` 的 Chrome 文件檢查通過：32 個連續唯一編號、導覽錨點、Windows／Mac 內容切換、勾選重載保存、390px 無水平溢出、無頁面例外；1280px／390px 畫面已檢視，截圖位於私人 `var/guide-env-desktop.png`、`var/guide-env-mobile.png`。`git diff --check` 通過。僅驗文件產生、結構與頁面呈現，不代表已在全新電腦安裝；不執行 WSL／Docker／Python 安裝或遊戲啟動，Mac 實機仍未驗。
-- 2026-12-02：依使用者回饋，教學階段 A 縮成「安裝對應 Docker」「開啟角色搬家工具」兩步；匯出改為先開官網登入，再回搬家頁拖曳書籤、切回官網匯出。同步調整實際工具文字與手冊；截圖只呈現按鈕／預覽區，避免顯示舊順序的說明文字。
-- 2026-12-02：使用者明確指示「mac 不用測試，有就好」，Mac 實機測試退出必要驗收範圍；保留未實測事實與已完成的 Bash 語法檢查，不將其記為 Mac 遊戲啟動 PASS。
-- 2026-12-02：新增獨立 `咖啡_玩家搬家教學.html`，採 ASD-STE100 程序組織原則，含 28 個中文步驟、Windows／Mac 對應官方 Docker／Python 安裝入口、預期結果及排錯。`scripts/build-player-guide.py` 從已擷取的 `docs/player-guide/images/transfer-tool.png` 產生單檔離線文件；不依賴外部圖片、字型或 script。28 步、anchors、內嵌圖片、連結／檔案路徑及 JS 語法已檢查。Windows 畫面工具因無法確定當前網址而停止，未繞過；完整逐步截圖與最終響應式視覺檢查待補。現有三個圖片視角皆來自同一張真實工具截圖，不宣稱三次實拍。Mac `.command` 新增且通過 Bash 語法檢查，沒有 Mac 實機測試結果。未執行安裝程式重裝 Docker／Python。
-- 2026-12-02：新增 `Move-Coffee.cmd`、`scripts/transfer-ui.py` 及 `tools/character-transfer/`，提供官網匯出書籤、本機檔案預覽與新帳號匯入；使用手冊為 `CHARACTER-TRANSFER.md`。
-- 2026-12-02：保存可玩基線與待驗收事項；依使用者指示暫停塔，開始二轉接通。矩陣是執行規範，尚未接入 CI。
-- 2026-12-02：接通原版 14 個二轉職業、專精、技能池與原子重置；保留遷移前資料。共同規範來源為本對話的 AGENTS.md，未修改共用規範，因此無安裝副本同步變更。
 
-**召喚物掉落修復矩陣（已驗本次範圍）：**隊長入場 → 原版 `Sc/WF/w1` 技能的 `Kt/Lg/_h` 召喚目標 → `Is.killEnemy/dropsOut` → `Ac/hB/gB` 實際 loot 請求 → `standalone.py:validate_run` 時間與數量檢查 → `scripts/native-api.js:nativeRunMonsterPool/nativeTransaction` 關卡怪物及召喚閉包、掉落上限 → PostgreSQL 原子保存／run 收據 → `Qo/u4` 背包與結算 → 保存及重登。原野龍蠅技能召喚 chonchon，原先 Python 僅承認 waves／bosses，整筆 loot 回 400 kills；舊 gB 又把明確拒絕轉成空掉落。基線隔離 HTTP 已重現；舊 test-backend 僅有零擊殺／零掉落案例，沒有技能召喚。修復不提高掉率、不信任任意怪物 ID，成員檢查移到同一次原生交易的原版技能權威；非本關怪物、負數、超額、時間、越權與重送仍須拒絕／去重。最小案例 `scripts/test-loot.py`（裝備／卡片／原子重送／重登、三關召喚、拒絕不寫入）及 `scripts/test-loot-ui.cjs`（真實創角、隊長入口、原版召喚技能、loot 建構與結算圖片、拒絕提示）；必要集合已通過，詳細結果見下列紀錄。無 schema 遷移；同批更新 Python、native-api、產生器／client，重建 web，保留 .env／volume；回復同批 Git 檔案會恢復此缺陷。
-
-- 2026-12-02：掉落修復綁定 HEAD `f683b0540b3328170da1b201492fbec7bbc96e7a` 加本次 diff；`scripts/test-loot.py` 隔離 PostgreSQL／HTTP 3 案例 PASS（3.604 秒），涵蓋裝備與卡片、同時重送一次交付、保存／登出／重登、三關召喚、非本關怪物／負數／超額／時間／越權拒絕不寫入。原版龍蠅的召喚技能實際執行後擊殺 6 隻 chonchon，`scripts/test-loot-ui.cjs grant` PASS：真實創角與隊長入口、原版 RNG seed 12345 的測試擊殺、3 件裝備結算圖片、背包相等、收據重送及重登；`reject` PASS：故意混入非本關 kraken_leg，HTTP 400，顯示結算未完成而非空掉落、背包不變，兩者 pageErrors=0。測試是隔離的受控擊殺／結算驗證，沒有把 5 秒內的合成戰鬥宣稱為自然完整通關；探查時不合法的加速時間／擊殺數曾觸發 clock/kills，另一次新角色入場 400 bad，均不記 PASS，最終合法案例才列入。未逐關完整自然通關，未在使用者另一台電腦驗證。舊零掉落案例漏掉召喚閉包，後續調整關卡、首領技能／召喚或 loot 契約時觸發這組回歸；尚未接入 CI。
-  **版本與部署：**standalone.py SHA-256 `357eb8894f63719e989205271490c997796c58a219c08b6fa1ca28e456938ea7`；native-engine `e72490c7d06f0db09ae6f19624a92b30b4cfaf53eb648c614529fa207e4e606d`；client 主程式 `6580605ee91cb564e290e7a346548fd0ca6fc78e634967965ad3281b34cd56ce`。完整來源／測試 hash 於私人 `var/loot-verification.json`；畫面 `var/loot-grant.png`、`var/loot-reject.png`。已保留本機 8787 資料庫，複製 Python 與原生規則後以 `docker compose restart -t 45 web` 更新，核對執行檔及 HTTP 提供的 client bytes 符合被測版本；既有分頁需重新整理。其他電腦更新完整來源、執行 Start-Coffee 重建 web，再重開分頁；不要只更新 client 或刪除 volume。原版掉率與既有存檔均未調整，先前被拒絕且未保存的掉落不能由本次修復自動補發。
+- 2026-12-03：改為單機架構，移除 Docker、PostgreSQL、`standalone.py`、魔物終結塔伺服器、角色搬家工具、舊原型（`server.py`、`public/` 等），以及依賴資料庫的測試。伺服器邏輯移植到 Worker（`client/local-server.js`），存檔改成 `saves/state.json`，參數抽到 `game-config.js`。舊帳號（1 個帳號、2 筆 run、names、services）已從 PostgreSQL 匯出到新存檔。
+- 2026-12-03：`game-config.js` 新增 `dropRate`、`dropCap`、`refineRate`、`qualityWeights`、`stats`；`damageRate` 改由 `stats.damageMult` 取代。用 Node 載入規則引擎驗證：空設定時與原版完全相同，各項倍率都有生效。五個規則測試通過。尚未在瀏覽器實際打一場確認掉落與精煉。
+- 2026-12-03 以前：Docker／PostgreSQL 版的二轉、劇情結算、authority、戰利品補領、搬家工具等驗收矩陣與紀錄，請用 `git log` 查看，或執行 `git show 13b4677:DEVELOPMENT.md` 看舊版手冊。

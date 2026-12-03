@@ -1,6 +1,6 @@
 """Apply explicit loopback-only deployment adaptations to the preserved build."""
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 client=ROOT/'client'
@@ -120,8 +120,41 @@ patch_once(prefix,prefix+'const localRequestAccount=se;if(e==="run"&&St[t?.stage
 patch_once('if(!o.ok)throw new Ot(o.status,i);return i}',
            'if(!o.ok)throw new Ot(o.status,i);if(e==="run")localCaptureStoryOffer(localRequestAccount,t,i);return i}')
 source+='\nexport const preservedRules={items:Ae,monsters:Xe,stages:St,story:We,prices:cb,weaponPrice:xl,drops:qi,cardDrops:og,petDrops:$n,qualities:Ue,gearCap:Nl(1)};export const preservationFunctions={refine:__.toString(),refineOre:db.toString(),dropRate:sy.toString(),quality:PE.toString(),affixes:wh.toString()};\n'
+# Gameplay tuning, read at runtime from game-config.js (1 = original value).
+# The rules engine in the worker runs this same code, so every lookup needs a default.
+EXP='(globalThis.COFFEE_CONFIG?.expRate??1)'
+patch_once('gainExp(e){this.exp+=e*', f'gainExp(e){{e*={EXP};this.exp+=e*')
+patch_once('this.jobMult=(t.jobExp??1)*', f'this.jobMult={EXP}*(t.jobExp??1)*')
+patch_once('this.baseMult=t.charExp??1}', f'this.baseMult={EXP}*(t.charExp??1)}}')
+# Drop rate, per-run gear cap and the stat pipeline live in the hash-locked soul_linker
+# chunk, so main.js imports them under new names and wraps them.
+patch_once('bX as Rm,', 'bX as localRm,')
+patch_once('Rm(a,ys.rank),a}', 'localRm(a,ys.rank),a}')  # Tv(): fixed reference stats, keep original
+patch_once('g1 as Nl,', 'g1 as localNl,')
+patch_once('g2 as sy,', 'g2 as localSy,')
+patch_once('function nc(a){return L5[a-1]??0}',
+           'function nc(a){return Math.min(100,(L5[a-1]??0)*(globalThis.COFFEE_CONFIG?.refineRate??1))}')
+source+='''
+// Gameplay tuning from game-config.js. Attributes feed Rm's power formulas, so they are
+// scaled before it; every other stat after it, before the original caps (flee, reduction).
+function localApplyStats(t,attributes){const s=globalThis.COFFEE_CONFIG?.stats;if(!s)return;for(const k in s)if(["str","agi","vit","int","dex","luk","atk","matk"].includes(k)===attributes&&typeof t[k]==="number"&&typeof s[k]==="number")t[k]*=s[k]}
+function Rm(t,...rest){localApplyStats(t,true);localRm(t,...rest);localApplyStats(t,false)}
+function sy(id,rate,boss){return localSy(id,rate,boss)*(globalThis.COFFEE_CONFIG?.dropRate??1)}
+function Nl(mult){return Math.floor(localNl(mult)*(globalThis.COFFEE_CONFIG?.dropCap??1)+1e-6)}
+{const weights=globalThis.COFFEE_CONFIG?.qualityWeights;if(Array.isArray(weights))weights.forEach((w,i)=>{if(Ue[i]&&typeof w==="number"&&w>=0)Ue[i].weight=w})}
+'''
+# Single-player: the page talks to the in-browser local server (client/local-server.js)
+# instead of HTTP. Only the page gets this; the rules engine below must not.
+page=source
+fetch_call='GR()(VC()+e,{method:a,headers:n,body:t===void 0?void 0:JSON.stringify(t),keepalive:s})'
+assert page.count(fetch_call)==1
+page=page.replace(fetch_call,'localFetch(a,e,t===void 0?void 0:JSON.stringify(t))')
+lobbies='fetch(`${VC()}lobbies`,{signal:e.signal,cache:"no-store"})'
+assert page.count(lobbies)==1
+page=page.replace(lobbies,'localFetch("GET","lobbies")')
+page=(ROOT/'scripts/local-client.js').read_text('utf8')+'\n'+page
 main.parent.mkdir(exist_ok=True)
-main.write_text(source,'utf8')
+main.write_text(page,'utf8')
 start=source.rindex('$V().catch(')
 end=source.index(';export{',start)
 native=(source[:start]+'Promise.resolve()'+source[end:]).replace('from"./','from"./client/build/')
@@ -131,9 +164,13 @@ native=native.replace('this.ambient=new LT(this.map),this.mapEffects=new hN(this
 native=native.replace('this.player=new Hu(t,s)','this.player=new NativeAvatar(t,s)')
 native+='\n'+(ROOT/'scripts/native-simulation-api.js').read_text('utf8')
 (ROOT/'native-engine.mjs').write_text(native,'utf8')
+(client/'build/native-engine.mjs').write_text(native.replace('from"./client/build/','from"./'),'utf8')
 html=(ROOT/'reference/index.html').read_text('utf8')
 html=re.sub(r'<link[^>]*href="https://fonts\.[^"]*"[^>]*>','',html)
 html=html.replace('<title>','<meta name="local-build" content="9742f92f6"><title>')
+script='<script type="module" crossorigin src="./build/main-BhDiOjbR.js">'
+assert html.count(script)==1
+html=html.replace(script,'<script src="./game-config.js"></script>'+script)
 (client/'index.html').write_text(html,'utf8')
 (client/'status.json').write_text('{"state":"ok"}','utf8')
 (client/'sw.js').write_text("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));",'utf8')
